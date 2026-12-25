@@ -47,6 +47,18 @@ public sealed class CdaReaderTests
     }
 
     [Fact]
+    public void A_share_filed_as_other_adds_to_the_same_share_filed_properly()
+    {
+        // This ETF files its own BPAC11 as "Outras aplicações", and the lent one as a subscription receipt.
+        var month = CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202611", new HashSet<Cnpj> { Cnpj.Parse("06323688000127") });
+
+        var positions = Assert.Single(month.Portfolios).Positions;
+        Assert.Equal([AssetKey.Equity("BPAC11"), AssetKey.Equity("BPAC11")], positions.Select(position => position.Asset.Key));
+        Assert.Equal(34_772_336.00m, positions.Sum(position => position.Value));
+        Assert.All(positions, position => Assert.True(month.SharePrices.Confirms(position, 0.005m)));
+    }
+
+    [Fact]
     public void Each_maturity_of_a_government_bond_is_a_line()
     {
         var portfolio = Check(CdaExcerpt.ShortTreasuryEtf);

@@ -42,7 +42,7 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
         Application.Cash => new IdentifiedAsset(AssetKey.Cash, AssetType.Cash),
         Application.Receivable => new IdentifiedAsset(AssetKey.Receivable, AssetType.Receivable),
         Application.Payable => new IdentifiedAsset(AssetKey.Payable, AssetType.Payable),
-        Application.OtherLiability => new IdentifiedAsset(AssetKey.OtherLiability, AssetType.Payable),
+        Application.OtherLiability => new IdentifiedAsset(AssetKey.OtherLiability, AssetType.Payable, Name: line.Description),
         _ => IdentifyBySecurityType(line),
     };
 

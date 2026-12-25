@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.IO.Compression;
-using System.Text.RegularExpressions;
 using FundPortfolio.Ingestion.Shared;
 using FundPortfolio.Ingestion.Shared.Cvm;
 
@@ -10,7 +8,7 @@ namespace FundPortfolio.Ingestion.Features.ImportPortfolios;
 /// The monthly zip of CVM: twelve CSV files with different columns. Knows their layout and gives every line in
 /// the same format. A file or column that is missing refuses the whole zip.
 /// </summary>
-internal sealed partial class CdaArchive : IDisposable
+internal sealed class CdaArchive : IDisposable
 {
     private const string EtfClass = "FIIM";
     private const string FundColumn = "CNPJ_FUNDO_CLASSE";
@@ -71,9 +69,9 @@ internal sealed partial class CdaArchive : IDisposable
         },
     ];
 
-    private readonly ZipArchive _zip;
+    private readonly CvmZip _zip;
 
-    private CdaArchive(ZipArchive zip, DateOnly referenceDate, IReadOnlyDictionary<Cnpj, CdaFund> funds)
+    private CdaArchive(CvmZip zip, DateOnly referenceDate, IReadOnlyDictionary<Cnpj, CdaFund> funds)
     {
         _zip = zip;
         ReferenceDate = referenceDate;
@@ -90,7 +88,7 @@ internal sealed partial class CdaArchive : IDisposable
     /// <param name="period">The month that it must cover, as <c>202611</c>.</param>
     public static CdaArchive Open(Stream content, string period)
     {
-        var zip = new ZipArchive(content, ZipArchiveMode.Read);
+        var zip = CvmZip.Open(content);
         try
         {
             var funds = new Dictionary<Cnpj, CdaFund>();
@@ -130,12 +128,12 @@ internal sealed partial class CdaArchive : IDisposable
     {
         foreach (var name in HiddenFiles)
         {
-            if (FindEntry(_zip, name) is not { } entry)
+            using var reader = _zip.TryOpenCsv(name);
+            if (reader is null)
             {
                 continue;
             }
 
-            using var reader = CvmCsvReader.Open(entry.Open(), entry.Name);
             var fundColumn = reader.Column(FundColumn);
             var applicationColumn = reader.Column("TP_APLIC");
             var valueColumn = reader.Column("VL_MERC_POS_FINAL");
@@ -156,9 +154,9 @@ internal sealed partial class CdaArchive : IDisposable
 
     public void Dispose() => _zip.Dispose();
 
-    private static void ReadFunds(ZipArchive zip, string file, Dictionary<Cnpj, CdaFund> funds, HashSet<DateOnly> dates)
+    private static void ReadFunds(CvmZip zip, string file, Dictionary<Cnpj, CdaFund> funds, HashSet<DateOnly> dates)
     {
-        using var reader = OpenRequired(zip, file);
+        using var reader = zip.OpenCsv(file);
         var typeColumn = reader.Column("TP_FUNDO_CLASSE");
         var fundColumn = reader.Column(FundColumn);
         var nameColumn = reader.Column("DENOM_SOCIAL");
@@ -186,7 +184,7 @@ internal sealed partial class CdaArchive : IDisposable
 
     private IEnumerable<CdaLine> ReadLines(CdaLayout layout, IReadOnlySet<Cnpj>? funds)
     {
-        using var reader = OpenRequired(_zip, layout.Name);
+        using var reader = _zip.OpenCsv(layout.Name);
         var fundColumn = reader.Column(FundColumn);
         var applicationColumn = reader.Column("TP_APLIC");
         var securityTypeColumn = reader.Column("TP_ATIVO");
@@ -239,19 +237,6 @@ internal sealed partial class CdaArchive : IDisposable
         DateOnly? Date(int? column) => column is { } index ? reader.Date(index) : null;
         decimal? Decimal(int? column) => column is { } index ? reader.Decimal(index) : null;
     }
-
-    private static CvmCsvReader OpenRequired(ZipArchive zip, string name)
-    {
-        var entry = FindEntry(zip, name) ?? throw new InvalidDataException($"The file does not have {name}.");
-        return CvmCsvReader.Open(entry.Open(), entry.Name);
-    }
-
-    /// <summary>The names end with the month: <c>cda_fi_BLC_1_202611.csv</c>.</summary>
-    private static ZipArchiveEntry? FindEntry(ZipArchive zip, string name) =>
-        zip.Entries.FirstOrDefault(entry => MonthSuffix().Replace(entry.Name, string.Empty) == name);
-
-    [GeneratedRegex(@"_\d{6}\.csv$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex MonthSuffix();
 
     /// <summary>Which columns of a file hold each piece of information.</summary>
     private sealed record CdaLayout(string Name)

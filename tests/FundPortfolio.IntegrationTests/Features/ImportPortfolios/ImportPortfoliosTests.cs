@@ -126,11 +126,7 @@ public sealed class ImportPortfoliosTests(Containers containers)
     {
         var system = await IngestionSystem.CreateAsync(containers);
         Assert.True(await system.RunAsync("migrate"));
-        system.Settings["DownloadSourceFiles:MonthsToKeepUpToDate"] = "1";
-        system.Settings["DownloadSourceFiles:FirstCompanyFormYear"] = "2026";
-        system.Settings["DownloadSourceFiles:FirstReferenceFormYear"] = "2026";
-        system.Cvm.Publish(November, CdaExcerpt.Load().ToZip());
-        system.Cvm.Publish("cad_cia_aberta.csv", "CNPJ_CIA");
+        system.PublishExcerpt();
         foreach (var cnpj in fundList)
         {
             await system.AddFundAsync(cnpj);

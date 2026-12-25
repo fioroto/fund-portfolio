@@ -41,6 +41,8 @@ internal sealed class CvmCsvReader : IDisposable
         throw new InvalidDataException($"{fileName} is not a CSV file with semicolons.");
     }
 
+    public int ColumnCount => _reader.Headers.Count;
+
     /// <summary>The position of a column that the file must have.</summary>
     public int Column(string name) =>
         _reader.TryGetFieldIndex(name, out var index)

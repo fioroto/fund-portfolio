@@ -2,6 +2,7 @@ using Dapper;
 using FundPortfolio.Ingestion;
 using FundPortfolio.Ingestion.Features.DownloadSourceFiles;
 using FundPortfolio.Ingestion.Shared.Execution;
+using FundPortfolio.Tests.Support;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +37,18 @@ internal sealed class IngestionSystem
         await server.ExecuteAsync($"create database {system._databaseName};");
         await system.ExecuteAsync("create table dbo.FundList (Cnpj varchar(18) not null, Ticker varchar(10) null, FundName nvarchar(200) null);");
         return system;
+    }
+
+    /// <summary>Publishes the real excerpts of November 2026, and asks CVM only for them.</summary>
+    public void PublishExcerpt()
+    {
+        Settings["DownloadSourceFiles:MonthsToKeepUpToDate"] = "1";
+        Settings["DownloadSourceFiles:FirstCompanyFormYear"] = "2026";
+        Settings["DownloadSourceFiles:FirstReferenceFormYear"] = "2026";
+        Cvm.Publish("cda_fi_202611.zip", CdaExcerpt.Load().ToZip());
+        Cvm.Publish("cad_cia_aberta.csv", CompanyExcerpt.Register());
+        Cvm.Publish("fca_cia_aberta_2026.zip", CompanyExcerpt.RegistrationForms());
+        Cvm.Publish("fre_cia_aberta_2026.zip", CompanyExcerpt.ReferenceForms());
     }
 
     /// <summary>From now on the program connects with an identity that only has this database role.</summary>
