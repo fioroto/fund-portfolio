@@ -70,6 +70,16 @@ public sealed class KnownAssetsTests
     }
 
     [Fact]
+    public void A_code_too_short_to_name_an_issuer_does_not_stop_the_month()
+    {
+        var debenture = new IdentifiedAsset(AssetKey.Debenture("DEB"), AssetType.Debenture, "DEB");
+
+        _knownAssets.Observe(debenture);
+
+        Assert.Equal(debenture, _knownAssets.Identify(debenture));
+    }
+
+    [Fact]
     public void The_CNPJ_of_the_exchange_comes_with_the_codes_of_many_funds()
     {
         var exchange = AssetKey.Fund(Cnpj.Parse("02584094000119"));

@@ -91,26 +91,32 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
     public NamedAsset NameFuture(AssetKey key, Declarations said)
     {
         var code = said.MostCommon(declaration => declaration.AssetCode);
-        if (code is null)
+        if (code is null || ContractCode().Match(code) is not { Success: true } contract)
         {
-            var text = said.MostCommon(declaration => declaration.DeclaredName);
-            var contract = text is null ? null : ContractInText().Match(text) is { Success: true } match ? match.Groups["contract"].Value : null;
-            return new NamedAsset(key, AssetType.Future, contract is not null && FutureUnderlyings.TryGetValue(contract, out var known)
-                ? $"Futuro de {known}"
-                : $"Futuro {(text is null ? "não identificado" : FreeText.ToName(text))}");
+            return NameFutureByText(key, code, said.MostCommon(declaration => declaration.DeclaredName) ?? code);
         }
 
-        var underlying = FutureUnderlyings.GetValueOrDefault(code[..^MonthCodeLength])
+        var underlying = FutureUnderlyings.GetValueOrDefault(contract.Groups["underlying"].Value)
             ?? (code.Length > IssuerCodeLength + MonthCodeLength ? FindUnderlying(code) : null);
         return new NamedAsset(
             key,
             AssetType.Future,
             underlying is null ? $"Futuro {code}" : $"Futuro de {underlying}",
-            Wording.Join(underlying is null ? null : code, FindMonth(code)))
+            Wording.Join(underlying is null ? null : code, DescribeMonth(contract)))
         {
             AssetCode = code,
             Isin = said.MostCommon(declaration => declaration.Isin),
         };
+    }
+
+    /// <summary>Without a code of the exchange, or with something else in its place, the text says what the future is about.</summary>
+    private static NamedAsset NameFutureByText(AssetKey key, string? code, string? text)
+    {
+        var contract = text is not null && ContractInText().Match(text) is { Success: true } match ? match.Groups["contract"].Value : string.Empty;
+        var name = FutureUnderlyings.TryGetValue(contract, out var underlying)
+            ? $"de {underlying}"
+            : text is null ? "não identificado" : FreeText.ToName(text);
+        return new NamedAsset(key, AssetType.Future, $"Futuro {name}") { AssetCode = code };
     }
 
     public NamedAsset NameForward(AssetKey key, Declarations said)
@@ -171,10 +177,10 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
         text.Contains("FUNDO", StringComparison.OrdinalIgnoreCase) ? FundName.WithoutLegalPart(text) : FreeText.ToName(text);
 
     /// <summary>DI1F28 matures in January 2028.</summary>
-    private static string FindMonth(string code)
+    private static string DescribeMonth(Match contract)
     {
-        var month = MonthLetters.IndexOf(code[^MonthCodeLength], StringComparison.Ordinal) + 1;
-        var year = 2000 + int.Parse(code[^(MonthCodeLength - 1)..], CultureInfo.InvariantCulture);
+        var month = MonthLetters.IndexOf(contract.Groups["month"].Value, StringComparison.Ordinal) + 1;
+        var year = 2000 + int.Parse(contract.Groups["year"].Value, CultureInfo.InvariantCulture);
         return string.Create(Brazil, $"vence em {new DateOnly(year, month, 1):MMMM 'de' yyyy}");
     }
 
@@ -185,6 +191,10 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
     /// <summary>"CPMCQV84 QV84" is about the next decision on interest rates, and "OPD IDI/NVF1" about the index of the DI rate.</summary>
     [GeneratedRegex(@"\b(CPM|IDI|DOL|IBOV|BOVESPA|ISP)", Options, TimeoutInMilliseconds)]
     private static partial Regex IndexInText();
+
+    /// <summary>DI1F28, PETRPZ26: what is traded, the letter of the month and the year.</summary>
+    [GeneratedRegex("^(?<underlying>.+)(?<month>[FGHJKMNQUVXZ])(?<year>[0-9]{2})$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeoutInMilliseconds)]
+    private static partial Regex ContractCode();
 
     /// <summary>"Futuro / Ibovespa - FUT IND".</summary>
     [GeneratedRegex(@"\bFUT (?<contract>[A-Z0-9]{3})$", Options, TimeoutInMilliseconds)]

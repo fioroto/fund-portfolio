@@ -181,6 +181,7 @@ public sealed class AssetNameBuilderTests
     [InlineData("PETRI407", null, "Opção de compra Petrobras", "PETRI407, vence em 18/09/2026")]
     [InlineData("BOVAK205", null, "Opção de compra iShares Ibovespa", "BOVAK205, vence em 18/09/2026")]
     [InlineData("IBOVQ150", null, "Opção de compra Ibovespa", "IBOVQ150, vence em 18/09/2026")]
+    [InlineData("82", null, "Opção de compra 82", "Vence em 18/09/2026")]
     [InlineData(null, "CPMCQV85 QV85", "Opção de compra Copom", "CPMCQV85 QV85, vence em 18/09/2026")]
     [InlineData(null, "Opção s/disp./Índice - IDIOPDJVF2", "Opção de compra IDI", "IDIOPDJVF2, vence em 18/09/2026")]
     [InlineData(null, "PETROLEO BRASILEIRO S.A. PETR", "Opção de compra Petrobras", "Vence em 18/09/2026")]
@@ -198,6 +199,9 @@ public sealed class AssetNameBuilderTests
     [InlineData("DI1F28", null, "Futuro de DI", "DI1F28, vence em janeiro de 2028")]
     [InlineData("PETRPZ26", null, "Futuro de Petrobras", "PETRPZ26, vence em dezembro de 2026")]
     [InlineData("XYZH27", null, "Futuro XYZH27", "Vence em março de 2027")]
+    [InlineData("WINZ2026", null, "Futuro WINZ2026", null)]
+    [InlineData("DI", null, "Futuro DI", null)]
+    [InlineData("82", "Futuro / Ibovespa - FUT IND", "Futuro de Ibovespa", null)]
     [InlineData(null, "Futuro / Ibovespa - FUT IND", "Futuro de Ibovespa", null)]
     [InlineData(null, null, "Futuro não identificado", null)]
     public void A_future_says_what_it_is_about_and_when_it_matures(string? code, string? text, string name, string? description)
@@ -215,6 +219,10 @@ public sealed class AssetNameBuilderTests
     [InlineData("COMPRA A TERMO", "Termo B3")]
     public void A_forward_is_about_what_its_text_names_and_the_exchange_comes_last(string text, string name) =>
         Assert.Equal(name, Build(Say(AssetKey.Create("FORWARD", text), AssetType.Forward, null, text) with { IssuerCnpj = Exchange }).AssetName);
+
+    [Fact]
+    public void A_forward_whose_code_names_nothing_shows_the_code() =>
+        Assert.Equal("Termo 82", Build(Say(AssetKey.Create("FORWARD", "82"), AssetType.Forward, "82")).AssetName);
 
     [Theory]
     [InlineData("DI1 X DOL", "Swap DI x dólar")]

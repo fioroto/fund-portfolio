@@ -32,6 +32,15 @@ public sealed class AssetKeyTests
     }
 
     [Fact]
+    public void Leaves_room_for_the_mark_of_a_short_position()
+    {
+        foreach (var length in Enumerable.Range(AssetKey.MaxLength - 20, 40))
+        {
+            Assert.InRange(AssetKey.Create("OPTION", new string('X', length)).ToShort().Value.Length, 1, AssetKey.MaxLength);
+        }
+    }
+
+    [Fact]
     public void A_short_position_is_another_asset_that_leads_back_to_the_first()
     {
         var asset = AssetKey.Equity("VALE3");

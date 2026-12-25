@@ -60,8 +60,9 @@ internal readonly record struct AssetKey(string Value)
             }
         }
 
+        // The database also has to hold the key of the short position, which is longer.
         var value = builder.ToString();
-        return new AssetKey(value.Length <= MaxLength ? value : prefix + Separator + Hash(value));
+        return new AssetKey(value.Length <= MaxLength - ShortPrefix.Length ? value : prefix + Separator + Hash(value));
     }
 
     /// <summary>The key of a short position: the same asset, but on the other side of the portfolio.</summary>

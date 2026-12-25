@@ -31,7 +31,7 @@ internal sealed partial class FundDirectory
     public Fund? FindByCnpj(Cnpj cnpj) => _funds.GetValueOrDefault(cnpj);
 
     /// <summary>The fund that trades as BOVA11, or whose new quotas trade as HGLG13.</summary>
-    public Fund? FindByTicker(string ticker) => _fundsByIssuerCode.GetValueOrDefault(ticker[..IssuerCodeLength]);
+    public Fund? FindByTicker(string ticker) => _fundsByIssuerCode.GetValueOrDefault(ticker[..Math.Min(IssuerCodeLength, ticker.Length)]);
 
     /// <summary>
     /// The ticker in the list, or else the one that the funds write next to the CNPJ. A manager may write it next

@@ -42,7 +42,7 @@ internal sealed partial class KnownAssets(IEnumerable<KeyValuePair<Cnpj, string?
             _issuerCodes[key] = issuerCodes = new Dictionary<string, int>(StringComparer.Ordinal);
         }
 
-        var issuerCode = asset.Code[..IssuerCodeLength];
+        var issuerCode = IssuerCode(asset.Code);
         issuerCodes[issuerCode] = issuerCodes.GetValueOrDefault(issuerCode) + 1;
     }
 
@@ -116,8 +116,11 @@ internal sealed partial class KnownAssets(IEnumerable<KeyValuePair<Cnpj, string?
     private bool IsOwner(AssetKey key, string code)
     {
         var lines = _issuerCodes[key];
-        return lines[code[..IssuerCodeLength]] * 2 > lines.Values.Sum();
+        return lines[IssuerCode(code)] * 2 > lines.Values.Sum();
     }
+
+    /// <summary>The letters that a code shares with the others of its issuer. Managers may type less than that in its place.</summary>
+    private static string IssuerCode(string code) => code[..Math.Min(IssuerCodeLength, code.Length)];
 
     /// <summary>The whole text is the code, or it is what comes after the last hyphen.</summary>
     [GeneratedRegex(
