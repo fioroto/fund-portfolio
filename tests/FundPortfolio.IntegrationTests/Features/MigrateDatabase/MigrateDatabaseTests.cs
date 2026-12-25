@@ -62,13 +62,15 @@ public sealed class MigrateDatabaseTests(Containers containers)
     [InlineData("FundList:Table", "dbo.FundList; drop table dbo.FundList")]
     [InlineData("FundList:CnpjColumn", "Cnpj, 1")]
     [InlineData("Storage:ContainerName", "")]
+    [InlineData("Database:ConnectionString", "")]
     public async Task Refuses_to_start_with_a_wrong_configuration(string key, string value)
     {
         var system = await IngestionSystem.CreateAsync(containers);
         system.Settings[key] = value;
 
-        await Assert.ThrowsAsync<Microsoft.Extensions.Options.OptionsValidationException>(() => system.RunAsync("migrate"));
+        Assert.False(await system.RunAsync("migrate"));
 
+        // The first script creates the schemas, so not even that one ran.
         Assert.Empty(await system.QueryAsync<string>("select name from sys.schemas where name = 'pub';"));
     }
 

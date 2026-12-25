@@ -17,7 +17,7 @@ using OpenTelemetry.Trace;
 namespace FundPortfolio.Ingestion;
 
 /// <summary>The composition of the program: the only place that knows every slice and their order.</summary>
-internal static class IngestionApplication
+internal static partial class IngestionApplication
 {
     private const string Reprocess = "reprocess";
 
@@ -72,19 +72,29 @@ internal static class IngestionApplication
 
     public static async Task<bool> RunAsync(IHost host, IEnumerable<Type> handlers)
     {
-        // Starting the host validates the configuration and turns the telemetry on.
-        await host.StartAsync();
         try
         {
+            // Starting the host validates the configuration and turns the telemetry on.
+            await host.StartAsync();
             var stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
             var features = handlers.Select(handler => (IFeatureHandler)host.Services.GetRequiredService(handler));
             return await host.Services.GetRequiredService<FeatureRunner>().RunAsync(features, stopping);
+        }
+        catch (Exception exception)
+        {
+            // A wrong setting, a database that does not answer, or the cluster stopping the program. Without this,
+            // .NET would end with a code that looks like a crash, and with a log that no tool can read.
+            LogStopped(host.Services.GetRequiredService<ILogger<FeatureRunner>>(), exception);
+            return false;
         }
         finally
         {
             await host.StopAsync();
         }
     }
+
+    [LoggerMessage(LogLevel.Critical, "The run stopped before its end.")]
+    private static partial void LogStopped(ILogger logger, Exception exception);
 
     private static void AddTelemetry(HostApplicationBuilder builder)
     {
