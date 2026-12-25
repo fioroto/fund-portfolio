@@ -1,0 +1,80 @@
+# What changes from one environment to another. An empty value marked as required stops the installation.
+
+image:
+  # Required, such as example.azurecr.io/fund-portfolio-ingestion.
+  repository: ""
+  # Required. Use the tag that the pipeline built, never "latest".
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+schedule: "0 9 * * *"
+timeZone: America/Sao_Paulo
+suspend: false
+
+# Client ids of the managed identities, used without a password through Workload Identity.
+identity:
+  # Required. Member of the role ingestion_writer in the database and Storage Blob Data Contributor in the account.
+  ingestionClientId: ""
+  # Required while the migration is enabled. Member of db_owner. Only the migration job uses it.
+  migrationClientId: ""
+
+migration:
+  # Turn it off when a DBA runs the scripts by hand.
+  enabled: true
+
+database:
+  # Required, and without a password, such as
+  # Server=tcp:example.database.windows.net;Database=FundPortfolio;Authentication=Active Directory Workload Identity;Encrypt=True
+  connectionString: ""
+
+storage:
+  # Required, such as https://example.blob.core.windows.net
+  serviceUri: ""
+  containerName: cvm-source-files
+
+# The table with the funds to follow. It belongs to another system: the program only reads it.
+fundList:
+  table: dbo.FundList
+  cnpjColumn: Cnpj
+  tickerColumn: Ticker
+  nameColumn: FundName
+
+# The only address on the internet is https://dados.cvm.gov.br.
+egressProxy:
+  # Such as http://proxy.example.com:8080.
+  url: ""
+  # Hosts that do not go through the proxy.
+  noProxy: .blob.core.windows.net
+
+networkPolicy:
+  # Nothing comes in, and only these ports go out, plus those of the proxy and of the collector. Kubernetes does not
+  # filter by name: the proxy or the firewall of the network is what restricts the hosts.
+  enabled: true
+  egressPorts:
+    # CVM, Blob Storage and Microsoft Entra ID.
+    - port: 443
+    # SQL Server, and the range that Azure SQL redirects to.
+    - port: 1433
+    - port: 11000
+      endPort: 11999
+
+telemetry:
+  # OpenTelemetry collector, such as http://collector.monitoring:4317. Empty turns it off.
+  otlpEndpoint: ""
+
+# Any other setting of the program, by the name of its environment variable.
+settings: {}
+  # PublishPortfolios__MaxUnavailable: "0.20"
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 1536Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

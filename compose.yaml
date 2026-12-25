@@ -1,0 +1,29 @@
+# What the program needs on a developer's machine: SQL Server with a short list of funds, and Blob Storage.
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      # Only for this local container, which answers nobody but this machine.
+      MSSQL_SA_PASSWORD: Local_123456
+    ports:
+      - 127.0.0.1:1433:1433
+    healthcheck:
+      test: [CMD, /opt/mssql-tools18/bin/sqlcmd, -C, -S, localhost, -U, sa, -P, Local_123456, -Q, select 1]
+      interval: 5s
+      retries: 20
+
+  fund-list:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      sql:
+        condition: service_healthy
+    volumes:
+      - ./deploy/local/create-fund-list.sql:/create-fund-list.sql:ro
+    entrypoint: [/opt/mssql-tools18/bin/sqlcmd, -b, -C, -S, sql, -U, sa, -P, Local_123456, -i, /create-fund-list.sql]
+
+  storage:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    command: azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+    ports:
+      - 127.0.0.1:10000:10000

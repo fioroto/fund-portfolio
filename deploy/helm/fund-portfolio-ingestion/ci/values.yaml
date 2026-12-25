@@ -1,0 +1,26 @@
+# Made-up values, only to check that the chart renders. The commented settings of values.yaml are on here.
+image:
+  repository: example.azurecr.io/fund-portfolio-ingestion
+  tag: "1.0.0"
+imagePullSecrets:
+  - name: registry
+identity:
+  ingestionClientId: 00000000-0000-0000-0000-000000000001
+  migrationClientId: 00000000-0000-0000-0000-000000000002
+database:
+  connectionString: Server=tcp:example.database.windows.net;Database=FundPortfolio;Authentication=Active Directory Workload Identity;Encrypt=True
+storage:
+  serviceUri: https://example.blob.core.windows.net
+egressProxy:
+  url: http://proxy.example.com:8080
+telemetry:
+  otlpEndpoint: http://collector.monitoring:4317
+settings:
+  PublishPortfolios__MaxUnavailable: "0.20"
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: workload
+    operator: Equal
+    value: batch
+    effect: NoSchedule

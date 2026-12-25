@@ -1,0 +1,7 @@
+apiVersion: v2
+name: fund-portfolio-ingestion
+description: Stores in SQL Server the portfolios of funds and ETFs that CVM publishes.
+type: application
+version: 1.0.0
+# CronJobs have time zones since 1.27.
+kubeVersion: ">=1.27.0-0"

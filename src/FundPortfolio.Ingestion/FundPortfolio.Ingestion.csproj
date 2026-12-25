@@ -27,8 +27,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Features\MigrateDatabase\Scripts\**\*.sql" />
-    <Content Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The containers of compose.yaml. It never goes into the image. -->
+    <None Update="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>

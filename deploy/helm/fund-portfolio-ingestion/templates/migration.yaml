@@ -1,0 +1,31 @@
+{{- if .Values.migration.enabled }}
+# Runs before each installation and upgrade. When it fails, the release fails and the previous version stays.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "ingestion.name" . }}-migration
+  labels:
+    {{- include "ingestion.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+    azure.workload.identity/client-id: {{ required "Set identity.migrationClientId." .Values.identity.migrationClientId | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ingestion.name" . }}-migration
+  labels:
+    {{- include "ingestion.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  template:
+    {{- include "ingestion.podTemplate" (dict "root" . "command" "migrate" "serviceAccount" (printf "%s-migration" (include "ingestion.name" .))) | nindent 4 }}
+{{- end }}
