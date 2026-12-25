@@ -177,6 +177,16 @@ public sealed class AssetClassifierTests
         Assert.Equal("OPTION|ABEVE154|2026-05-15", Key(Line(Application.BoughtOption) with { Description = "ABEVE154 - 15/05/2026" }));
     }
 
+    [Fact]
+    public void Without_a_code_the_type_tells_the_call_from_the_put_of_the_same_company()
+    {
+        var call = Line(Application.BoughtOption, "Opção de compra") with { Description = "COSAN S.A.1" };
+
+        Assert.Equal("OPTION|OPCAO DE COMPRA|COSAN S.A.1", Key(call));
+        Assert.Equal("OPTION|OPCAO DE VENDA|COSAN S.A.1", Key(call with { SecurityType = "Opção de venda" }));
+        Assert.Equal("SHORT|OPTION|OPCAO DE COMPRA|COSAN S.A.1", Key(call with { Application = Application.WrittenOption }));
+    }
+
     [Theory]
     [InlineData(nameof(Application.Share), 1000)]
     [InlineData(nameof(Application.GovernmentBond), 1000)]

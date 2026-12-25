@@ -141,10 +141,22 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
             ? new IdentifiedAsset(AssetKey.Debenture(code), AssetType.Debenture, code, line.Description)
             : Credit("DEBENTURE", AssetType.Debenture, line);
 
-    private static IdentifiedAsset Option(CdaLine line) =>
-        line.Code is null && DerivativeCode.FindOption(line.Description) is { } option
+    /// <summary>
+    /// The code of the exchange already tells a call from a put. Without it only the type does, because the text may
+    /// be just the name of the company.
+    /// </summary>
+    private static IdentifiedAsset Option(CdaLine line)
+    {
+        if (line.Code is not null)
+        {
+            return Derivative("OPTION", AssetType.Option, line);
+        }
+
+        return DerivativeCode.FindOption(line.Description) is { } option
             ? new IdentifiedAsset(AssetKey.Create("OPTION", option.Code, AssetKey.Text(option.MaturityDate)), AssetType.Option, option.Code, line.Description)
-            : Derivative("OPTION", AssetType.Option, line);
+            : new IdentifiedAsset(
+                AssetKey.Create("OPTION", line.SecurityType, line.Description, AssetKey.Text(line.MaturityDate)), AssetType.Option, Name: line.Description);
+    }
 
     private static IdentifiedAsset Future(CdaLine line) =>
         (DerivativeCode.FindFuture(line.Code) ?? DerivativeCode.FindFuture(line.Description)) is { } code
