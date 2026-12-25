@@ -64,6 +64,24 @@ public sealed class PublishPortfoliosTests(Containers containers)
     }
 
     [Fact]
+    public async Task An_etf_that_hides_everything_is_hidden_even_if_no_month_was_ever_open()
+    {
+        const string NewEtf = "68910788000107";
+        var system = await CreateWithTwoMonthsAsync(CdaExcerpt.Ivvb11, NewEtf);
+        system.Cvm.Publish(November, CdaExcerpt.Load()
+            .RemoveFund(CdaExcerpt.Ivvb11)
+            .AddLine("cda_fie_CONFID", "TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;DENOM_SOCIAL;DT_COMPTC;ID_DOC;TP_APLIC;VL_VENDA_NEGOC;VL_AQUIS_NEGOC;VL_MERC_POS_FINAL;VL_CUSTO_POS_FINAL;DT_CONFID_APLIC")
+            .AddLine("cda_fie_CONFID", "CLASSES FIIM;19.909.560/0001-91;ISHARES S&P 500;2026-11-30;1400000;Investimento no Exterior;;;8272629586;;2027-02-28")
+            .AddLine("cda_fie_CONFID", "CLASSES FIIM;68.910.788/0001-07;LETO IDEX CDI MARGEM;2026-11-30;1400623;Debêntures;;;148076321;;2027-02-28")
+            .ToZip());
+
+        Assert.True(await system.RunAsync("ingest"));
+
+        Assert.Equal(["Hidden 2026-10-31 2027-02-28", "Hidden  2027-02-28"], await CoverageAsync(system));
+        Assert.Equal([CdaExcerpt.Ivvb11], await system.QueryAsync<string>("select Cnpj from pub.vw_CurrentPortfolio;"));
+    }
+
+    [Fact]
     public async Task A_portfolio_that_does_not_add_up_keeps_the_last_good_one_on_the_screen()
     {
         var system = await CreateWithTwoMonthsAsync(CdaExcerpt.Ivvb11);

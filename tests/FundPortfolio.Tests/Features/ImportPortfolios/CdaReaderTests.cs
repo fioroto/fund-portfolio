@@ -7,6 +7,9 @@ namespace FundPortfolio.Tests.Features.ImportPortfolios;
 /// <summary>Reads the real excerpt and compares it with what the managers declared.</summary>
 public sealed class CdaReaderTests
 {
+    private const string HiddenEtfHeader =
+        "TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;DENOM_SOCIAL;DT_COMPTC;ID_DOC;TP_APLIC;VL_VENDA_NEGOC;VL_AQUIS_NEGOC;VL_MERC_POS_FINAL;VL_CUSTO_POS_FINAL;DT_CONFID_APLIC";
+
     private static readonly FundList FundList = ListOf(
         CdaExcerpt.Bova11, CdaExcerpt.Ivvb11, CdaExcerpt.ShortTreasuryEtf, CdaExcerpt.DebentureEtf, CdaExcerpt.FeederFund);
 
@@ -140,6 +143,58 @@ public sealed class CdaReaderTests
 
         var master = Check(month, month.Portfolios.Single(portfolio => portfolio.Fund.Cnpj.Value == CdaExcerpt.MasterFund));
         Assert.Equal((1m, new DateOnly(2027, 2, 28)), (Math.Round(master.HiddenPercentage, 4), master.HiddenUntil));
+    }
+
+    [Fact]
+    public void An_etf_that_hides_everything_is_only_in_the_file_of_the_hidden_positions()
+    {
+        const string Etf = "CLASSES FIIM;56.176.507/0001-55;INVESTO ETF MARKETVECTOR BRAZIL TREASURY 760 DAY TARGET DURATION CLASSE DE ÍNDICE - RESP LIMITADA;2026-11-30;1400010";
+        var month = CdaReader.Read(
+            new MemoryStream(CdaExcerpt.Load()
+                .AddLine("cda_fie_CONFID", HiddenEtfHeader)
+                .AddLine("cda_fie_CONFID", $"{Etf};Cotas de Fundos;;;1138149;;2027-02-28")
+                .AddLine("cda_fie_CONFID", $"{Etf};Títulos Públicos;94528116;413309460;6918267586;;2027-02-28")
+                .AddLine("cda_fie_CONFID", $"{Etf};Valores a pagar;;;1365398;;2027-02-28")
+                .ToZip()),
+            "202611",
+            ListOf("56176507000155"));
+
+        var portfolio = Assert.Single(month.Portfolios);
+        Assert.Equal((true, 6_918_040_337m), (portfolio.Fund.IsEtf, portfolio.Fund.NetAssetValue));
+        var result = Check(month, portfolio);
+        Assert.Equal((100m, new DateOnly(2027, 2, 28), null), (result.HiddenPercentage, result.HiddenUntil, result.RejectionReason));
+    }
+
+    [Fact]
+    public void The_futures_of_an_etf_that_hides_everything_are_not_part_of_its_net_asset_value()
+    {
+        // The file does not say if it is the day's adjustment or the value of the contract.
+        const string Etf = "CLASSES FIIM;68.800.108/0001-00;NU FTSE GLOBAL ALL CAP BRL HEDGE CLASSE DE ÍNDICE -  RESPONSABILIDADE LIMITADA;2026-11-30;1404398";
+        var month = CdaReader.Read(
+            new MemoryStream(CdaExcerpt.Load()
+                .AddLine("cda_fie_CONFID", HiddenEtfHeader)
+                .AddLine("cda_fie_CONFID", $"{Etf};Investimento no Exterior;;;108145224;;2027-02-28")
+                .AddLine("cda_fie_CONFID", $"{Etf};Mercado Futuro - Posições vendidas;;;-741720;;2027-02-28")
+                .ToZip()),
+            "202611",
+            ListOf("68800108000100"));
+
+        var portfolio = Assert.Single(month.Portfolios);
+        Assert.Equal((108_145_224m, 100m), (portfolio.Fund.NetAssetValue, Check(month, portfolio).HiddenPercentage));
+    }
+
+    [Fact]
+    public void An_etf_that_hides_everything_is_still_an_etf_inside_a_fund()
+    {
+        const string Name = "LETO IDEX CDI MARGEM CLASSE DE ÍNDICE -  RESPONSABILIDADE LIMITADA";
+        var month = Read(CdaExcerpt.Load()
+            .AddLine("cda_fie_CONFID", HiddenEtfHeader)
+            .AddLine("cda_fie_CONFID", $"CLASSES FIIM;68.910.788/0001-07;{Name};2026-11-30;1400623;Debêntures;;;148076321;;2027-02-28")
+            .AddLine("cda_fi_BLC_2", $"CLASSES - FIF;13.143.665/0001-04;WM OPT FEEDER I;2026-11-30;Cotas de Fundos;Fundos de Índice;S;;;;;;150000.000000;15294000.00;;;68.910.788/0001-07;;{Name}"));
+
+        var feeder = month.Portfolios.Single(portfolio => portfolio.Fund.Cnpj.Value == CdaExcerpt.FeederFund);
+        var quota = feeder.Positions.Single(position => position.Asset.Key == AssetKey.Fund(Cnpj.Parse("68910788000107")));
+        Assert.Equal(AssetType.Etf, quota.Asset.Type);
     }
 
     [Fact]

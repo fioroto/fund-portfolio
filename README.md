@@ -29,7 +29,7 @@ A sétima, `MigrateDatabase`, cria as tabelas e views e só roda na instalação
 - **Rodar de novo não muda nada.** Cada execução compara o que a CVM tem com o que já foi gravado. Se um dia falhar, o seguinte recupera. Um fundo novo na lista ganha os últimos 12 meses.
 - **Carteira que não soma ou está oculta não é publicada.** A API segue com a última boa, e `pub.vw_Coverage` diz o motivo.
 
-FII não entra: a CVM o publica em outros arquivos. FIDC e FIP só entram quando estão no mesmo zip dos fundos; em novembro de 2026 eram 528 e 89.
+FII não entra: a CVM o publica em outros arquivos. FIDC e FIP só entram quando estão no mesmo zip dos fundos; em novembro de 2026 eram 663 e 89.
 
 ## Rodar no seu computador
 

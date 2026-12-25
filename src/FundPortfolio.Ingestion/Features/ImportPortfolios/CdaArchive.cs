@@ -14,8 +14,9 @@ internal sealed class CdaArchive : IDisposable
     private const string FundColumn = "CNPJ_FUNDO_CLASSE";
     private const string ClosedFunds = "cda_fie";
     private const string OpenFunds = "cda_fi_PL";
+    private const string HiddenClosedFunds = "cda_fie_CONFID";
 
-    private static readonly string[] HiddenFiles = ["cda_fie_CONFID", "cda_fi_CONFID"];
+    private static readonly string[] HiddenFiles = [HiddenClosedFunds, "cda_fi_CONFID"];
 
     private static readonly CdaLayout[] Layouts =
     [
@@ -94,6 +95,7 @@ internal sealed class CdaArchive : IDisposable
                 ReadFunds(zip, file, funds, dates);
             }
 
+            ReadFundsThatHideEverything(zip, funds);
             return dates.Count == 1 && dates.Single().ToString("yyyyMM", CultureInfo.InvariantCulture) == period
                 ? new CdaArchive(zip, dates.Single(), funds)
                 : throw new InvalidDataException($"The file should have only {period}, and has {string.Join(", ", dates.Order())}.");
@@ -174,9 +176,50 @@ internal sealed class CdaArchive : IDisposable
                 cnpj,
                 reader.Text(nameColumn),
                 reader.Decimal(netAssetValueColumn) ?? 0,
-                reader.Text(typeColumn).Contains(EtfClass, StringComparison.Ordinal)));
+                IsEtf(reader.Text(typeColumn))));
         }
     }
+
+    /// <summary>
+    /// An ETF or FIDC that hides everything is only in the file of hidden positions, which does not give the net asset
+    /// value: what is hidden adds up to it. The other funds are always in the file of net asset values.
+    /// </summary>
+    private static void ReadFundsThatHideEverything(CvmZip zip, Dictionary<Cnpj, CdaFund> funds)
+    {
+        using var reader = zip.TryOpenCsv(HiddenClosedFunds);
+        if (reader is null)
+        {
+            return;
+        }
+
+        var typeColumn = reader.Column("TP_FUNDO_CLASSE");
+        var fundColumn = reader.Column(FundColumn);
+        var nameColumn = reader.Column("DENOM_SOCIAL");
+        var applicationColumn = reader.Column("TP_APLIC");
+        var valueColumn = reader.Column("VL_MERC_POS_FINAL");
+        var hiddenFunds = new Dictionary<Cnpj, CdaFund>();
+        while (reader.Read())
+        {
+            if (!Cnpj.TryParse(reader.Text(fundColumn), out var cnpj) || funds.ContainsKey(cnpj))
+            {
+                continue;
+            }
+
+            // Futures and swaps stay out: nothing here tells the day's adjustment from the value of the contract.
+            var application = ApplicationRules.Parse(reader.Text(applicationColumn));
+            var value = application.IsFuture() || application.IsSwap() ? 0 : application.Signed(reader.Decimal(valueColumn) ?? 0);
+            var fund = hiddenFunds.GetValueOrDefault(cnpj)
+                ?? new CdaFund(cnpj, reader.Text(nameColumn), NetAssetValue: 0, IsEtf(reader.Text(typeColumn)));
+            hiddenFunds[cnpj] = fund with { NetAssetValue = fund.NetAssetValue + value };
+        }
+
+        foreach (var (cnpj, fund) in hiddenFunds)
+        {
+            funds.Add(cnpj, fund);
+        }
+    }
+
+    private static bool IsEtf(string fundType) => fundType.Contains(EtfClass, StringComparison.Ordinal);
 
     private IEnumerable<CdaLine> ReadLines(CdaLayout layout, IReadOnlySet<Cnpj>? funds)
     {
