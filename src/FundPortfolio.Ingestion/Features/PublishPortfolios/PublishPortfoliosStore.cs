@@ -18,7 +18,7 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
         const string Sql = """
             select portfolio.Cnpj, portfolio.ReferenceDate, portfolio.Version, portfolio.PortfolioId,
                 lookThrough.LookThroughPortfolioId, lookThrough.UnavailablePercentage,
-                cast(iif(nameless.LookThroughPortfolioId is null, 1, 0) as bit) as HasAllNames
+                cast(iif(nameless.LookThroughPortfolioId is null and namelessDeclared.PortfolioId is null, 1, 0) as bit) as HasAllNames
             from portfolio.LookThroughPortfolio as lookThrough
             join portfolio.Portfolio as portfolio on portfolio.PortfolioId = lookThrough.PortfolioId
             left join (
@@ -26,6 +26,11 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
                 from portfolio.LookThroughHolding as holding
                 where not exists (select 1 from portfolio.Asset as asset where asset.AssetKey = holding.AssetKey)
             ) as nameless on nameless.LookThroughPortfolioId = lookThrough.LookThroughPortfolioId
+            left join (
+                select distinct holding.PortfolioId
+                from portfolio.Holding as holding
+                where not exists (select 1 from portfolio.Asset as asset where asset.AssetKey = holding.AssetKey)
+            ) as namelessDeclared on namelessDeclared.PortfolioId = lookThrough.PortfolioId
             where portfolio.Status = 'Valid';
             """;
         await using var connection = await connections.OpenAsync(cancellationToken);

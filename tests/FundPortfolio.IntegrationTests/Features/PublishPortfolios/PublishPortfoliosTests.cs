@@ -1,3 +1,4 @@
+using FundPortfolio.Ingestion.Features.PublishPortfolios;
 using FundPortfolio.IntegrationTests.Infrastructure;
 using FundPortfolio.Tests.Support;
 
@@ -88,14 +89,29 @@ public sealed class PublishPortfoliosTests(Containers containers)
     }
 
     [Fact]
-    public async Task A_fund_that_is_not_in_the_files_is_not_found()
+    public async Task A_fund_that_is_not_in_the_files_is_not_found_and_neither_is_what_is_not_a_CNPJ()
     {
-        var system = await CreateAsync(CdaExcerpt.Bova11, "00000000000191");
+        var system = await CreateAsync(CdaExcerpt.Bova11, "00000000000191", "TO BE DEFINED");
 
         Assert.True(await system.RunAsync("ingest"));
 
-        Assert.Equal(["NotFound  ", "Open 2026-11-30 "], await CoverageAsync(system));
+        Assert.Equal(["NotFound  ", "NotFound  ", "Open 2026-11-30 "], await CoverageAsync(system));
         Assert.Equal([CdaExcerpt.Bova11], await system.QueryAsync<string>("select Cnpj from pub.vw_CurrentPortfolio;"));
+    }
+
+    [Fact]
+    public async Task A_portfolio_waits_until_everything_in_it_has_a_name()
+    {
+        var system = await CreateAsync(CdaExcerpt.FeederFund);
+        Assert.True(await system.RunAsync("ingest"));
+
+        // The quota is only in the portfolio as declared: what the master holds takes its place in the other.
+        await system.ExecuteAsync("delete portfolio.Publication; delete portfolio.Asset where HeldFundCnpj = @cnpj;", new { cnpj = CdaExcerpt.MasterFund });
+        Assert.True(await system.RunAsync<PublishPortfoliosHandler>());
+        Assert.Empty(await system.QueryAsync<string>("select Cnpj from pub.vw_CurrentPortfolio;"));
+
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal([CdaExcerpt.FeederFund], await system.QueryAsync<string>("select Cnpj from pub.vw_CurrentPortfolio;"));
     }
 
     [Fact]
