@@ -26,8 +26,9 @@ public sealed class MigrateDatabaseTests(Containers containers)
     {
         var system = await IngestionSystem.CreateAsync(containers);
         await system.ExecuteAsync("create schema registry;");
-        await system.ExecuteAsync("create table registry.Product ([Document Number] bigint, Symbol varchar(6), Title varchar(100));");
-        await system.ExecuteAsync("insert into registry.Product values (10406511000161, 'BOVA11', 'iShares Ibovespa'), (191, null, 'Fund with leading zeros');");
+        await system.ExecuteAsync("create table registry.Product ([Document Number] bigint, Symbol char(10), Title char(100));");
+        await system.ExecuteAsync(
+            "insert into registry.Product values (10406511000161, 'bova11', ' iShares Ibovespa'), (191, null, 'Fund with leading zeros'), (272, '', '');");
         system.Settings["FundList:Table"] = "registry.Product";
         system.Settings["FundList:CnpjColumn"] = "[Document Number]";
         system.Settings["FundList:TickerColumn"] = "Symbol";
@@ -35,9 +36,11 @@ public sealed class MigrateDatabaseTests(Containers containers)
 
         Assert.True(await system.RunAsync("migrate"));
 
-        var funds = await system.QueryAsync<(string Cnpj, string? Ticker, string Name)>(
+        var funds = await system.QueryAsync<(string Cnpj, string? Ticker, string? Name)>(
             "select Cnpj, Ticker, FundName from ingestion.vw_FundList order by Cnpj;");
-        Assert.Equal([("00000000000191", null, "Fund with leading zeros"), ("10406511000161", "BOVA11", "iShares Ibovespa")], funds);
+        Assert.Equal(
+            [("00000000000191", null, "Fund with leading zeros"), ("00000000000272", null, null), ("10406511000161", "BOVA11", "iShares Ibovespa")],
+            funds);
     }
 
     [Fact]

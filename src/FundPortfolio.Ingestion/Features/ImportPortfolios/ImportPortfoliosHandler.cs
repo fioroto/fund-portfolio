@@ -18,6 +18,12 @@ internal sealed partial class ImportPortfoliosHandler(
     public async Task<FeatureResult> HandleAsync(CancellationToken cancellationToken)
     {
         var fundList = await store.ReadFundListAsync(cancellationToken);
+        if (fundList.Funds.Count == 0)
+        {
+            // Without this, a wrong table or a failed load of the list would look like a day without news, forever.
+            return new FeatureResult(0, 0) { Failures = ["The list of funds is empty."] };
+        }
+
         var fundListHash = fundList.ComputeHash();
         var result = new FeatureResult(0, 0);
         var failures = new List<string>();

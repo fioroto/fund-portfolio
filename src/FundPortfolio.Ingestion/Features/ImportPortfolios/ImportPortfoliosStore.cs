@@ -62,7 +62,7 @@ internal sealed class ImportPortfoliosStore(SqlConnectionFactory connections)
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
         var rows = await connection.QueryAsync<(string Cnpj, string? Ticker)>(new CommandDefinition(
-            "select Cnpj, max(upper(trim(Ticker))) as Ticker from ingestion.vw_FundList group by Cnpj;", cancellationToken: cancellationToken));
+            "select Cnpj, max(Ticker) as Ticker from ingestion.vw_FundList group by Cnpj;", cancellationToken: cancellationToken));
         return new FundList(rows
             .Select(row => (Cnpj: Cnpj.ParseOrNull(row.Cnpj), row.Ticker))
             .Where(row => row.Cnpj is not null)

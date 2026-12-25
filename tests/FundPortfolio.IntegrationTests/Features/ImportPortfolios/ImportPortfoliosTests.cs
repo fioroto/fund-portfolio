@@ -112,6 +112,19 @@ public sealed class ImportPortfoliosTests(Containers containers)
     }
 
     [Fact]
+    public async Task An_empty_list_is_a_problem_and_changes_nothing()
+    {
+        var system = await CreateAsync(CdaExcerpt.Ivvb11);
+        await ImportAsync(system);
+        var before = await CountRowsAsync(system);
+
+        await system.ExecuteAsync("delete dbo.FundList;");
+        Assert.False(await ImportAsync(system));
+
+        Assert.Equal(before, await CountRowsAsync(system));
+    }
+
+    [Fact]
     public async Task The_identity_of_the_ingestion_needs_only_its_role()
     {
         var system = await CreateAsync(CdaExcerpt.Ivvb11);

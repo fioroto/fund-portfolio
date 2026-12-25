@@ -1,4 +1,5 @@
 using Dapper;
+using FundPortfolio.Ingestion.Shared;
 using FundPortfolio.Ingestion.Shared.Database;
 using Microsoft.Data.SqlClient;
 
@@ -55,7 +56,10 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
             (await results.ReadAsync<HeldAsset>()).AsList(),
             (await results.ReadAsync<Declaration>()).AsList(),
             (await results.ReadAsync<CompanyCode>()).AsList(),
-            (await results.ReadAsync<KnownFund>()).AsList());
+            [.. from fund in await results.ReadAsync<(string Cnpj, string? Ticker, string? ListedName, string? CvmName, bool? IsEtf)>()
+                let cnpj = Cnpj.ParseOrNull(fund.Cnpj)
+                where cnpj is not null // The list belongs to another team, and may have lines that are not a fund yet.
+                select new KnownFund(cnpj.Value, fund.Ticker, fund.ListedName, fund.CvmName, fund.IsEtf)]);
     }
 
     /// <summary>Writes what is new or different and returns how many rows changed.</summary>

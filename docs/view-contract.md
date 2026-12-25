@@ -24,7 +24,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 | Coluna | Tipo | O que é |
 |---|---|---|
 | `Cnpj` | `char(14)` | CNPJ sem pontuação. É texto: desde julho de 2026 ele pode ter letras |
-| `Ticker` | `varchar(20)` | Da sua lista. Nulo quando o fundo não tem |
+| `Ticker` | `varchar(20)` | Da sua lista, em maiúsculas e sem espaços em volta. Nulo quando o fundo não tem |
 | `FundName` | `nvarchar(250)` | Da sua lista. Sem ele, o nome na CVM |
 | `ReferenceDate` | `date` | Último dia do mês da carteira |
 | `NetAssetValue` | `decimal(19,2)` | Patrimônio líquido em reais |
@@ -82,7 +82,7 @@ As três têm as mesmas colunas.
 | `Hidden` | A gestora ocultou mais de 20% da carteira, ou um fundo de dentro fez isso | "Carteira de agosto. As mais novas estão ocultas pela gestora até 28/02/2027" |
 | `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio | "A última carteira entregue à CVM está incompleta" |
 | `NotDelivered` | O fundo não aparece nos dois últimos meses | "A gestora ainda não entregou carteiras mais novas" |
-| `NotFound` | O CNPJ não está em nenhum arquivo. Pode ser FII, que a CVM publica em outro lugar, ou o CNPJ do fundo no lugar do CNPJ da classe | "Carteira não disponível" |
+| `NotFound` | O CNPJ não está em nenhum arquivo. Pode ser FII, que a CVM publica em outro lugar, o CNPJ do fundo no lugar do CNPJ da classe, ou um erro de digitação na lista | "Carteira não disponível" |
 
 Um fundo que entrou hoje na lista aparece como `NotFound` até a execução seguinte.
 
