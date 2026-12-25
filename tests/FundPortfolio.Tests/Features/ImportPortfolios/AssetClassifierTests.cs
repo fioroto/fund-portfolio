@@ -95,6 +95,8 @@ public sealed class AssetClassifierTests
     [InlineData("IAU US", "ISHARES GOLD TRUST", "FOREIGN|IAU", "IAU", "ISHARES GOLD TRUST")]
     [InlineData("QQQUS", "QQQ US", "FOREIGN|QQQ", "QQQ", null)]
     [InlineData("9000158", "VT US Equity", "FOREIGN|VT", "VT", null)]
+    [InlineData("BRK/B", "*** A Definir ***", "FOREIGN|BRK/B", "BRK/B", "*** A Definir ***")]
+    [InlineData("1", "BRK/B US Equity", "FOREIGN|BRK/B", "BRK/B", null)]
     [InlineData("1", "NVDA US - NVIDIA CORP - 1000", "FOREIGN|NVDA", "NVDA", "NVIDIA CORP")]
     [InlineData("1", "BROADCOM INC - 1000", "FOREIGN|1|BROADCOM INC", null, "BROADCOM INC")]
     [InlineData("82", "GALAXY BBG BITC ETF - KYG376981000 - NAV      - 1.000,32", "FOREIGN|82|GALAXY BBG BITC ETF - KYG376981000 - NAV", null, "GALAXY BBG BITC ETF - KYG376981000 - NAV")]

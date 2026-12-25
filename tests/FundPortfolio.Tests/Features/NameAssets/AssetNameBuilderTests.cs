@@ -119,6 +119,16 @@ public sealed class AssetNameBuilderTests
     }
 
     [Fact]
+    public void A_foreign_future_has_the_code_and_the_maturity()
+    {
+        var key = AssetKey.Create("FOREIGN", "TY/Z6", null, "2026-12-21");
+
+        var asset = Build(Say(key, AssetType.Foreign, null) with { SecurityType = "Contrato Futuro" });
+
+        Assert.Equal("TY/Z6 / Futuro no exterior, vence em 21/12/2026 / ", Text(asset));
+    }
+
+    [Fact]
     public void A_number_that_was_beside_a_ticker_is_the_asset_of_the_ticker()
     {
         var numbered = AssetKey.Create("FOREIGN", "9000170", "SPDR SP BIOTECH ETF");
@@ -150,11 +160,20 @@ public sealed class AssetNameBuilderTests
 
     [Theory]
     [InlineData("Ação ordinária", "82", "3VINHIGH - VINLAND MACRO HIGH - 3VINHIGH", "Vinland Macro High", "Ação no exterior")]
-    [InlineData("Fundos Offshore", null, "*** A Definir ***", "Ativo no exterior", "Nome não informado")]
+    [InlineData("Fundos Offshore", null, "*** A Definir ***", "Fundo no exterior", "Nome não informado")]
+    [InlineData("Fundos Offshore", "HOTEL LISBOA", "*** A Definir ***", "Hotel Lisboa", "Fundo no exterior")]
+    [InlineData("Outros", "HYPE USD DFI", "*** A Definir ***", "Hype USD", "Ativo no exterior")]
+    [InlineData("Outros", "ONDO USD C20", "CRIPTO", "Ondo USD", "Ativo no exterior")]
+    [InlineData("Outros", "BTC USD C20", "BTC USD C20", "BTC USD", "Ativo no exterior")]
+    [InlineData("Outros", "METRIX USD 2", "*** A Definir ***", "Metrix USD 2", "Ativo no exterior")]
+    [InlineData("Outros", "OUTROS_124", null, "Ativo no exterior", "Nome não informado")]
+    [InlineData("Outros", "82", "BROKERNAMECU", "Ativo no exterior", "Nome não informado")]
+    [InlineData("Ação ordinária", "1", "WALT DISNEY CO/THE", "Walt Disney Co", "Ação no exterior")]
     [InlineData("Título da Dívida Externa", null, "GLOBAL 2034", "Global 2034", "Título no exterior")]
     [InlineData("Outros", null, "NEOS NASDAQ-100? HIGH INCOME ETF", "NEOS Nasdaq-100 High Income ETF", "ETF no exterior")]
     [InlineData("Outros", null, "HBAR ? HEDERA", "Hbar - Hedera", "Ativo no exterior")]
-    public void A_foreign_asset_without_ticker_has_the_name_in_the_line(string securityType, string? code, string text, string name, string description)
+    public void A_foreign_asset_without_ticker_has_the_name_in_the_line_or_else_the_code(
+        string securityType, string? code, string? text, string name, string description)
     {
         var asset = Build(Say(AssetKey.Create("FOREIGN", code, text), AssetType.Foreign, null, text) with { SecurityType = securityType });
 

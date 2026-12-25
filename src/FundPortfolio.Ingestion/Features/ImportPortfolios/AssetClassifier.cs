@@ -259,11 +259,11 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
     [GeneratedRegex(@"(?<![A-Z0-9])[A-Z][A-Z0-9]{3}[A-Z0-9]\d(?![A-Z0-9])", Options, TimeoutInMilliseconds)]
     private static partial Regex DebentureCode();
 
-    /// <summary>IAU, IAU US, IAU US EQUITY.</summary>
-    [GeneratedRegex($@"^(?<ticker>[A-Z]{{1,5}})([ .]+({ForeignExchanges})( EQUITY)?)?$", Options, TimeoutInMilliseconds)]
+    /// <summary>IAU, IAU US, IAU US EQUITY, and BRK/B for the class B shares of BRK.</summary>
+    [GeneratedRegex($@"^(?<ticker>[A-Z]{{1,5}}(/[A-Z]{{1,2}})?)([ .]+({ForeignExchanges})( EQUITY)?)?$", Options, TimeoutInMilliseconds)]
     private static partial Regex ForeignTicker();
 
-    [GeneratedRegex($@"^(?<ticker>[A-Z]{{1,5}}) ({ForeignExchanges})( EQUITY)?( - (?<name>.+))?$", Options | RegexOptions.IgnoreCase, TimeoutInMilliseconds)]
+    [GeneratedRegex($@"^(?<ticker>[A-Z]{{1,5}}(/[A-Z]{{1,2}})?) ({ForeignExchanges})( EQUITY)?( - (?<name>.+))?$", Options | RegexOptions.IgnoreCase, TimeoutInMilliseconds)]
     private static partial Regex ForeignTickerInName();
 
     [GeneratedRegex(@"\s*-\s*(?<number>\d[\d.]*(,\d+)?)$", Options, TimeoutInMilliseconds)]

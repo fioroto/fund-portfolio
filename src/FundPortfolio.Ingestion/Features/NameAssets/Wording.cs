@@ -9,8 +9,10 @@ internal static class Wording
     public static string? Join(params ReadOnlySpan<string?> parts)
     {
         var text = string.Join(", ", parts.ToArray().Where(part => !string.IsNullOrEmpty(part)));
-        return text.Length == 0 ? null : char.ToUpperInvariant(text[0]) + text[1..];
+        return text.Length == 0 ? null : Capitalize(text);
     }
+
+    public static string Capitalize(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     public static string? Maturity(DateOnly? date) =>
         date is null ? null : string.Create(CultureInfo.InvariantCulture, $"vence em {date:dd/MM/yyyy}");
