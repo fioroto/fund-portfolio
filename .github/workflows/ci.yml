@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      # MSBuild reads it. A package with a known vulnerability then breaks the restore.
+      ContinuousIntegrationBuild: "true"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore
+      - run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet build --no-restore --configuration Release
+      # SQL Server and Blob Storage run in containers.
+      - run: dotnet test --no-build --configuration Release
+
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CHART: deploy/helm/fund-portfolio-ingestion
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build --file deploy/Dockerfile --tag fund-portfolio-ingestion:ci .
+      # Without a command that it knows, the program explains its usage and leaves with code 64.
+      - run: docker run --rm --read-only --cap-drop ALL fund-portfolio-ingestion:ci help || test $? -eq 64
+      - run: helm lint --strict $CHART --values $CHART/ci/values.yaml
+      - run: helm template fund-portfolio-ingestion $CHART --values $CHART/ci/values.yaml
