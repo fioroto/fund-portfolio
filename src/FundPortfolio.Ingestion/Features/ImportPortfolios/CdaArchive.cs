@@ -60,13 +60,9 @@ internal sealed class CdaArchive : IDisposable
             DescribesAssets = false,
         },
         new("cda_fi_BLC_7") { Codes = ["CD_ATIVO_BV_MERC"], IssuerName = "EMISSOR", MaturityDate = "DT_VENC", Country = "PAIS" },
-        new("cda_fi_BLC_8")
-        {
-            Description = "DS_ATIVO",
-            IssuerCnpj = "CPF_CNPJ_EMISSOR",
-            IssuerName = "EMISSOR",
-            DescribesAssets = false,
-        },
+
+        // Everything else, such as what was lent: often the only lines with both the code and the CNPJ of an ETF.
+        new("cda_fi_BLC_8") { Description = "DS_ATIVO", IssuerCnpj = "CPF_CNPJ_EMISSOR", IssuerName = "EMISSOR" },
     ];
 
     private readonly CvmZip _zip;

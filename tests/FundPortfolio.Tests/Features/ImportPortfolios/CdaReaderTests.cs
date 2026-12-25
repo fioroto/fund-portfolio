@@ -108,6 +108,20 @@ public sealed class CdaReaderTests
     }
 
     [Fact]
+    public void What_a_portfolio_holds_does_not_depend_on_the_other_funds_of_the_list()
+    {
+        // The feeder owes quotas of an ETF and only gives the code. Who gives the CNPJ too is a fund that nobody follows.
+        const string Feeder = "CLASSES - FIF;13.143.665/0001-04;WM OPT FEEDER I;2026-11-30";
+        const string Stranger = "CLASSES - FIF;11.222.333/0001-81;ANOTHER FUND;2026-11-30";
+        var month = Read(CdaExcerpt.Load()
+            .AddLine("cda_fi_BLC_8", $"{Feeder};Outras operações passivas e exigibilidades;Outros;N;;;;;;1;100;;;BOVA11;;;")
+            .AddLine("cda_fi_BLC_8", $"{Stranger};Ações e outros TVM cedidos em empréstimo;Fundos de Índice;N;;;;;;1;100;;;BOVA11 - ISHARES BOVA CI - BOVA11;PJ;10.406.511/0001-61;ISHARES IBOVESPA"));
+
+        var feeder = month.Portfolios.Single(portfolio => portfolio.Fund.Cnpj.Value == CdaExcerpt.FeederFund);
+        Assert.Contains(feeder.Positions, position => position.Asset.Key == AssetKey.Fund(Cnpj.Parse(CdaExcerpt.Bova11)).ToShort());
+    }
+
+    [Fact]
     public void Equal_declarations_are_counted_by_fund()
     {
         var month = Read(CdaExcerpt.Load());
