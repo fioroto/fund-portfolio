@@ -22,12 +22,12 @@ public sealed class MatchIssuersTests(Containers containers)
             await IssuersAsync(system, "BPAC", "PFOR", "RENT"));
         Assert.Equal(["Imported"], await system.QueryAsync<string>("select distinct Status from ingestion.SourceFile;"));
 
-        await system.ExecuteAsync("update portfolio.Issuer set LegalName = 'WRONG', UpdatedAt = '2000-01-01' where IssuerCode = 'RENT';");
+        await system.ExecuteAsync("update portfolio.Issuer set LegalName = upper(LegalName), UpdatedAt = '2000-01-01' where IssuerCode = 'RENT';");
         await system.ExecuteAsync("update portfolio.Issuer set UpdatedAt = '2000-01-01' where IssuerCode = 'BPAC';");
         await system.ExecuteAsync("insert into portfolio.Issuer (IssuerCode, Cnpj, MatchSource) values ('ZZZZ', '00000000000000', 'Declared');");
         Assert.True(await system.RunAsync<MatchIssuersHandler>());
 
-        // The wrong name is right again, the unknown code is gone, and nothing touched the other row.
+        // The name has its capital letters back, the unknown code is gone, and nothing touched the other row.
         Assert.Equal(["BPAC BCO BTG PACTUAL S.A. Declared", "RENT Localiza Rent a Car S.A. Declared"], await IssuersAsync(system, "BPAC", "RENT", "ZZZZ"));
         Assert.Equal(["BPAC"], await system.QueryAsync<string>("select IssuerCode from portfolio.Issuer where UpdatedAt = '2000-01-01';"));
     }

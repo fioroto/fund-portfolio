@@ -57,6 +57,17 @@ public sealed class AssetClassifierTests
         Assert.Equal((AssetType.Etf, "BOVA11", "ISHARES IBOVESPA CLASSE DE ÍNDICE"), (share.Asset.Type, share.Asset.Code, share.Asset.Name));
     }
 
+    [Theory]
+    [InlineData("B3SA3")]
+    [InlineData("AURA33")]
+    [InlineData("PETR4")]
+    public void A_share_is_not_a_quota_even_when_a_manager_filed_its_company_as_a_fund(string code)
+    {
+        var position = _classifier.Classify(Line(Application.Share, "Ação ordinária") with { Code = code, IssuerCnpj = Fiagro });
+
+        Assert.Equal(AssetKey.Equity(code), position.Asset.Key);
+    }
+
     [Fact]
     public void Only_cvm_says_what_an_etf_is()
     {
@@ -142,6 +153,15 @@ public sealed class AssetClassifierTests
     [InlineData(nameof(Application.ForwardObligation), "FORWARD_OBLIGATION|B3SAL16|2026-12-18")]
     public void The_two_sides_of_a_derivative_are_different_assets(string application, string expected) =>
         Assert.Equal(expected, Key(Line(Enum.Parse<Application>(application)) with { Code = "B3SAL16", MaturityDate = new DateOnly(2026, 12, 18) }));
+
+    [Fact]
+    public void The_same_contract_has_one_key_whatever_the_manager_writes()
+    {
+        Assert.Equal("FUTURE|DI1F28", Key(Line(Application.BoughtFuture) with { Code = "DI1FUTF28", MaturityDate = new DateOnly(2028, 1, 3) }));
+        Assert.Equal("FUTURE|DI1F28", Key(Line(Application.BoughtFuture) with { Description = "DI FUTURO BMF - 03/01/2028" }));
+        Assert.Equal("OPTION|ABEVE154|2026-05-15", Key(Line(Application.BoughtOption) with { Code = "ABEVE154", MaturityDate = new DateOnly(2026, 5, 15) }));
+        Assert.Equal("OPTION|ABEVE154|2026-05-15", Key(Line(Application.BoughtOption) with { Description = "ABEVE154 - 15/05/2026" }));
+    }
 
     [Theory]
     [InlineData(nameof(Application.Share), 1000)]

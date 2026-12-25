@@ -60,9 +60,12 @@ internal sealed class ImportPortfoliosStore(SqlConnectionFactory connections)
     public async Task<FundList> ReadFundListAsync(CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
-        var numbers = await connection.QueryAsync<string>(new CommandDefinition(
-            "select distinct Cnpj from ingestion.vw_FundList;", cancellationToken: cancellationToken));
-        return new FundList(numbers.Select(Cnpj.ParseOrNull).OfType<Cnpj>().ToHashSet());
+        var rows = await connection.QueryAsync<(string Cnpj, string? Ticker)>(new CommandDefinition(
+            "select Cnpj, max(upper(trim(Ticker))) as Ticker from ingestion.vw_FundList group by Cnpj;", cancellationToken: cancellationToken));
+        return new FundList(rows
+            .Select(row => (Cnpj: Cnpj.ParseOrNull(row.Cnpj), row.Ticker))
+            .Where(row => row.Cnpj is not null)
+            .ToDictionary(row => row.Cnpj!.Value, row => row.Ticker));
     }
 
     /// <summary>

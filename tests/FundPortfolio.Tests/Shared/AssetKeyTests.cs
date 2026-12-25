@@ -49,4 +49,12 @@ public sealed class AssetKeyTests
         Assert.Equal(cnpj, AssetKey.Fund(cnpj).HeldFund);
         Assert.Null(AssetKey.Equity("BOVA11").HeldFund);
     }
+
+    [Fact]
+    public void Tells_the_maturity_when_there_is_one()
+    {
+        Assert.Equal(new DateOnly(2028, 9, 1), AssetKey.Bond("210100", new DateOnly(2028, 9, 1)).MaturityDate);
+        Assert.Null(AssetKey.Bond("210100", null).MaturityDate);
+        Assert.Null(AssetKey.Repo.MaturityDate);
+    }
 }

@@ -34,8 +34,8 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
         Application.Debenture => Debenture(line),
         Application.SwapReceivable or Application.SwapPayable =>
             new IdentifiedAsset(AssetKey.Create("SWAP", line.Code, line.Description), AssetType.Swap, Name: line.Description),
-        Application.BoughtOption or Application.WrittenOption => Derivative("OPTION", AssetType.Option, line),
-        Application.BoughtFuture or Application.SoldFuture => Derivative("FUTURE", AssetType.Future, line),
+        Application.BoughtOption or Application.WrittenOption => Option(line),
+        Application.BoughtFuture or Application.SoldFuture => Future(line),
         Application.Forward => Derivative("FORWARD", AssetType.Forward, line),
         Application.ForwardObligation => Derivative("FORWARD_OBLIGATION", AssetType.Forward, line),
         Application.Deposit => Credit("DEPOSIT", AssetType.BankDeposit, line),
@@ -88,7 +88,7 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
     private IdentifiedAsset Share(CdaLine line, AssetType type)
     {
         var ticker = FindTicker(line.Code) ?? FindTicker(line.Description);
-        if (line.IssuerCnpj is { } issuer && (funds.ContainsKey(issuer) || heldFunds.Contains(issuer)))
+        if (line.IssuerCnpj is { } issuer && (ticker is null || QuotaTicker().IsMatch(ticker)) && (funds.ContainsKey(issuer) || heldFunds.Contains(issuer)))
         {
             return Fund(issuer, line) with { Code = ticker };
         }
@@ -131,6 +131,16 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
         (line.Code ?? FindDebentureCode(line.Description)) is { } code
             ? new IdentifiedAsset(AssetKey.Debenture(code), AssetType.Debenture, code, line.Description)
             : Credit("DEBENTURE", AssetType.Debenture, line);
+
+    private static IdentifiedAsset Option(CdaLine line) =>
+        line.Code is null && DerivativeCode.FindOption(line.Description) is { } option
+            ? new IdentifiedAsset(AssetKey.Create("OPTION", option.Code, AssetKey.Text(option.MaturityDate)), AssetType.Option, option.Code, line.Description)
+            : Derivative("OPTION", AssetType.Option, line);
+
+    private static IdentifiedAsset Future(CdaLine line) =>
+        (DerivativeCode.FindFuture(line.Code) ?? DerivativeCode.FindFuture(line.Description)) is { } code
+            ? new IdentifiedAsset(AssetKey.Create("FUTURE", code), AssetType.Future, code, line.Description)
+            : Derivative("FUTURE", AssetType.Future, line);
 
     private static IdentifiedAsset Derivative(string prefix, AssetType type, CdaLine line) => new(
         AssetKey.Create(prefix, line.Code ?? line.Description, AssetKey.Text(line.MaturityDate)), type, line.Code, line.Description);
@@ -217,6 +227,13 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
     /// <summary>PETR4, BPAC11, M1TA34. The code may be in the middle of a text ("Ações - WEGE3").</summary>
     [GeneratedRegex(@"(?<![A-Z0-9])(?<ticker>[A-Z][A-Z0-9]{3}\d{1,2})[TF]?(?![A-Z0-9])", Options, TimeoutInMilliseconds)]
     private static partial Regex Ticker();
+
+    /// <summary>
+    /// BOVA11, HGLG13. A fund never trades as PETR4 or AURA33, even when a manager files a quota with the CNPJ of
+    /// that company.
+    /// </summary>
+    [GeneratedRegex(@"^.{4}[12]\d?$", Options, TimeoutInMilliseconds)]
+    private static partial Regex QuotaTicker();
 
     [GeneratedRegex(@"(?<![A-Z0-9])[A-Z][A-Z0-9]{3}[A-Z0-9]\d(?![A-Z0-9])", Options, TimeoutInMilliseconds)]
     private static partial Regex DebentureCode();

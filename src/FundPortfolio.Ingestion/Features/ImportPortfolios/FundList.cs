@@ -4,8 +4,8 @@ using FundPortfolio.Ingestion.Shared;
 
 namespace FundPortfolio.Ingestion.Features.ImportPortfolios;
 
-/// <summary>The funds whose portfolios are wanted.</summary>
-internal sealed record FundList(IReadOnlySet<Cnpj> Funds)
+/// <summary>The funds whose portfolios are wanted, with the code on the exchange of those that have one.</summary>
+internal sealed record FundList(IReadOnlyDictionary<Cnpj, string?> Funds)
 {
     /// <summary>
     /// Identifies the list. A file is read again when it was imported with another list, and that is how a new fund
@@ -13,7 +13,7 @@ internal sealed record FundList(IReadOnlySet<Cnpj> Funds)
     /// </summary>
     public string ComputeHash()
     {
-        var text = string.Join(',', Funds.Select(cnpj => cnpj.Value).Order(StringComparer.Ordinal));
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(text)));
+        var text = string.Join(',', Funds.Select(fund => $"{fund.Key} {fund.Value}").Order(StringComparer.Ordinal));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 }

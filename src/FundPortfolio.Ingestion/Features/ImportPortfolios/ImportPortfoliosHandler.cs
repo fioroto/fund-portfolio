@@ -48,7 +48,7 @@ internal sealed partial class ImportPortfoliosHandler(
         SourceFile file, FundList fundList, string fundListHash, CancellationToken cancellationToken)
     {
         await using var content = await files.OpenAsync(file, cancellationToken);
-        var month = CdaReader.Read(content, file.Period, fundList.Funds);
+        var month = CdaReader.Read(content, file.Period, fundList);
         var portfolios = month.Portfolios
             .Select(portfolio => PortfolioChecker.Check(portfolio, month.SharePrices, options.Value))
             .ToList();

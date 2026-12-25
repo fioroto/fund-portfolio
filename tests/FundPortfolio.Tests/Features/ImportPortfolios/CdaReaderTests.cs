@@ -7,8 +7,8 @@ namespace FundPortfolio.Tests.Features.ImportPortfolios;
 /// <summary>Reads the real excerpt and compares it with what the managers declared.</summary>
 public sealed class CdaReaderTests
 {
-    private static readonly HashSet<Cnpj> FundList =
-        [.. new[] { CdaExcerpt.Bova11, CdaExcerpt.Ivvb11, CdaExcerpt.ShortTreasuryEtf, CdaExcerpt.DebentureEtf, CdaExcerpt.FeederFund }.Select(Cnpj.Parse)];
+    private static readonly FundList FundList = ListOf(
+        CdaExcerpt.Bova11, CdaExcerpt.Ivvb11, CdaExcerpt.ShortTreasuryEtf, CdaExcerpt.DebentureEtf, CdaExcerpt.FeederFund);
 
     [Fact]
     public void Every_portfolio_of_the_excerpt_closes()
@@ -50,7 +50,7 @@ public sealed class CdaReaderTests
     public void A_share_filed_as_other_adds_to_the_same_share_filed_properly()
     {
         // This ETF files its own BPAC11 as "Outras aplicações", and the lent one as a subscription receipt.
-        var month = CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202611", new HashSet<Cnpj> { Cnpj.Parse("06323688000127") });
+        var month = CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202611", ListOf("06323688000127"));
 
         var positions = Assert.Single(month.Portfolios).Positions;
         Assert.Equal([AssetKey.Equity("BPAC11"), AssetKey.Equity("BPAC11")], positions.Select(position => position.Asset.Key));
@@ -88,6 +88,23 @@ public sealed class CdaReaderTests
         Assert.Contains(month.Assets, item => item.Asset is { AssetKey.Value: "EQUITY|BBAS3", Isin: "BRBBASACNOR3", DeclaredName: not null });
         Assert.Contains(month.Assets, item => item.Asset is { AssetKey.Value: "BOND|210100|2028-09-01", Isin: not null });
         Assert.Contains(month.Assets, item => item.Asset is { AssetKey.Value: "DEBENTURE|RENTA5", StartDate: { Year: 2023, Month: 8, Day: 11 }, MaturityDate: not null });
+    }
+
+    [Fact]
+    public void What_the_funds_say_goes_to_the_asset_that_the_code_stands_for()
+    {
+        // A FIDC wrote the CNPJ of the old exchange as a fund, and an ETF wrote it next to the codes of two FIIs that it lent.
+        const string Fund = "CLASSES - FIF;13.143.665/0001-04;WM OPT FEEDER I;2026-11-30";
+        const string Exchange = "02.584.094/0001-19;BOLSA DE VALORES";
+        var month = Read(CdaExcerpt.Load()
+            .AddLine("cda_fi_BLC_2", $"{Fund};Cotas de Fundos;Fundo de Investimento e de Cotas;N;;;;;;1;100;;;02.584.094/0001-19;;BOLSA DE VALORES")
+            .AddLine("cda_fi_BLC_8", $"{Fund};Ações e outros TVM cedidos em empréstimo;Ação ordinária;N;;;;;;1;100;;;VGHF11;PJ;{Exchange}")
+            .AddLine("cda_fi_BLC_8", $"{Fund};Ações e outros TVM cedidos em empréstimo;Ação ordinária;N;;;;;;1;100;;;VISC11;PJ;{Exchange}"));
+
+        var feeder = month.Portfolios.Single(portfolio => portfolio.Fund.Cnpj.Value == CdaExcerpt.FeederFund);
+        Assert.Contains(feeder.Positions, position => position.Asset.Key == AssetKey.Equity("VGHF11"));
+        Assert.Contains(month.Assets, item => item.Asset.AssetKey == AssetKey.Equity("VGHF11"));
+        Assert.All(month.Assets.Where(item => item.Asset.AssetKey == AssetKey.Fund(Cnpj.Parse("02584094000119"))), item => Assert.Null(item.Asset.AssetCode));
     }
 
     [Fact]
@@ -135,6 +152,8 @@ public sealed class CdaReaderTests
         Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream("<!DOCTYPE html>"u8.ToArray()), "202611", FundList));
         Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(zip[..(zip.Length / 2)]), "202611", FundList));
     }
+
+    private static FundList ListOf(params string[] numbers) => new(numbers.ToDictionary(Cnpj.Parse, string? (_) => null));
 
     private static CdaMonth Read(CdaExcerpt excerpt) => CdaReader.Read(new MemoryStream(excerpt.ToZip()), "202611", FundList);
 

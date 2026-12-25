@@ -15,6 +15,7 @@ internal readonly record struct AssetKey(string Value)
     private const char Separator = '|';
     private const string ShortPrefix = "SHORT|";
     private const string FundPrefix = "FUND|";
+    private const string DateFormat = "yyyy-MM-dd";
     private const int HashLength = 32;
 
     public static readonly AssetKey Repo = new("REPO");
@@ -31,6 +32,10 @@ internal readonly record struct AssetKey(string Value)
     /// <summary>The fund behind a quota, or null when the asset is not a fund identified by CNPJ.</summary>
     public Cnpj? HeldFund =>
         Value.StartsWith(FundPrefix, StringComparison.Ordinal) ? Cnpj.ParseOrNull(Value[FundPrefix.Length..]) : null;
+
+    /// <summary>The maturity, in the keys that end with it: bonds, options and what is traded abroad with a date.</summary>
+    public DateOnly? MaturityDate =>
+        DateOnly.TryParseExact(Value[(Value.LastIndexOf(Separator) + 1)..], DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     public static AssetKey Equity(string ticker) => Create("EQUITY", ticker);
 
@@ -64,7 +69,7 @@ internal readonly record struct AssetKey(string Value)
 
     public override string ToString() => Value;
 
-    public static string Text(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    public static string Text(DateOnly? date) => date?.ToString(DateFormat, CultureInfo.InvariantCulture) ?? string.Empty;
 
     /// <summary>Upper case, no accents, single spaces: funds write the same text in different ways.</summary>
     private static string Normalize(string? text)
@@ -75,13 +80,8 @@ internal readonly record struct AssetKey(string Value)
         }
 
         var builder = new StringBuilder(text.Length);
-        foreach (var character in text.Normalize(NormalizationForm.FormD))
+        foreach (var character in text.WithoutAccents())
         {
-            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
             if (char.IsWhiteSpace(character))
             {
                 if (builder.Length > 0 && builder[^1] != ' ')

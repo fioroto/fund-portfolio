@@ -62,7 +62,9 @@ internal sealed class MatchIssuersStore(SqlConnectionFactory connections)
             merge portfolio.Issuer with (holdlock) as target
             using #Issuer as source on source.IssuerCode = target.IssuerCode
             when matched and exists (
-                select source.Cnpj, source.TradeName, source.LegalName, source.Sector, source.MatchSource
+                -- Without the binary comparison, a name that only changes its capital letters would never change here.
+                select source.Cnpj, source.TradeName collate Latin1_General_100_BIN2, source.LegalName collate Latin1_General_100_BIN2,
+                    source.Sector collate Latin1_General_100_BIN2, source.MatchSource
                 except
                 select target.Cnpj, target.TradeName, target.LegalName, target.Sector, target.MatchSource)
                 then update set Cnpj = source.Cnpj, TradeName = source.TradeName, LegalName = source.LegalName,

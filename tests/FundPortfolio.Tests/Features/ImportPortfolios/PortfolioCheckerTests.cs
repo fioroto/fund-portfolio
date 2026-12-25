@@ -29,7 +29,7 @@ public sealed class PortfolioCheckerTests
     {
         var portfolio = Check(1000, Share("VALE3", 980), Other(Application.BoughtFuture, 20));
 
-        Assert.Equal(("FUTURE|WDOFF27", HoldingKind.Asset, 2m), Describe(portfolio.Holdings[^1]));
+        Assert.Equal(("FUTURE|WDOF27", HoldingKind.Asset, 2m), Describe(portfolio.Holdings[^1]));
         Assert.Equal(0, portfolio.UndetailedPercentage);
     }
 
@@ -38,7 +38,7 @@ public sealed class PortfolioCheckerTests
     {
         var portfolio = Check(1000, Share("VALE3", 1000), Other(Application.SoldFuture, 5000));
 
-        Assert.Equal(("SHORT|FUTURE|WDOFF27", HoldingKind.Derivative, null), Describe(portfolio.Holdings[^1]));
+        Assert.Equal(("SHORT|FUTURE|WDOF27", HoldingKind.Derivative, null), Describe(portfolio.Holdings[^1]));
         Assert.Equal((100m, 0m), (portfolio.Holdings.Sum(holding => holding.Weight), portfolio.UndetailedPercentage));
     }
 

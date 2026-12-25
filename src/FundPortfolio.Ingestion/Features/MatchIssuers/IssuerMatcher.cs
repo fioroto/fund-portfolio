@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using FundPortfolio.Ingestion.Shared;
 
 namespace FundPortfolio.Ingestion.Features.MatchIssuers;
@@ -149,9 +147,7 @@ internal static class IssuerMatcher
     /// <summary>The words in capital letters, without accents and without "S.A.".</summary>
     private static List<string> Words(string name)
     {
-        var letters = name.ToUpperInvariant().Normalize(NormalizationForm.FormD)
-            .Where(letter => CharUnicodeInfo.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark)
-            .Select(letter => char.IsAsciiLetterOrDigit(letter) ? letter : ' ');
+        var letters = name.ToUpperInvariant().WithoutAccents().Select(letter => char.IsAsciiLetterOrDigit(letter) ? letter : ' ');
         return [.. $" {string.Concat(letters)} "
             .Replace(" S A ", " ", StringComparison.Ordinal)
             .Replace(" SA ", " ", StringComparison.Ordinal)

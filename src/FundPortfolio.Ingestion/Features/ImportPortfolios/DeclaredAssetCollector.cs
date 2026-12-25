@@ -26,9 +26,10 @@ internal sealed class DeclaredAssetCollector
     /// The declarations about the assets that the stored portfolios hold, and about every share, debenture and
     /// foreign ticker: the more funds describe them, the better the name and the company that come out of it.
     /// </summary>
-    public IEnumerable<(DeclaredAsset Asset, int FundCount)> Select(IReadOnlySet<AssetKey> heldAssets) =>
+    public IEnumerable<(DeclaredAsset Asset, int FundCount)> Select(IReadOnlySet<AssetKey> heldAssets, KnownAssets knownAssets) =>
         from declaration in _declarations
-        let asset = declaration.Key
+        let declared = declaration.Key
+        let asset = declared with { AssetKey = knownAssets.Identify(new IdentifiedAsset(declared.AssetKey, declared.AssetType, declared.AssetCode)).Key }
         where heldAssets.Contains(asset.AssetKey)
             || asset is { AssetCode: not null, AssetType: AssetType.Stock or AssetType.Unit or AssetType.Bdr or AssetType.Debenture or AssetType.Foreign }
         select (asset, declaration.Value.Count);
