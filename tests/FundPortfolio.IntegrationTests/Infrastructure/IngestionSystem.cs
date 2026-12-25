@@ -1,9 +1,11 @@
 using Dapper;
 using FundPortfolio.Ingestion;
+using FundPortfolio.Ingestion.Features.DownloadSourceFiles;
+using FundPortfolio.Ingestion.Shared.Execution;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Hosting;
 
 namespace FundPortfolio.IntegrationTests.Infrastructure;
 
@@ -17,7 +19,9 @@ internal sealed class IngestionSystem
     private IngestionSystem(Containers containers) => _containers = containers;
 
     /// <summary>25 December 2026, 9 a.m. in São Paulo.</summary>
-    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero));
+    public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero));
+
+    public FakeCvm Cvm { get; } = new();
 
     public Dictionary<string, string?> Settings { get; } = [];
 
@@ -36,17 +40,16 @@ internal sealed class IngestionSystem
 
     public async Task<bool> RunAsync(string command)
     {
-        var builder = IngestionApplication.CreateBuilder([command]);
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Database:ConnectionString"] = ConnectionString,
-            ["Storage:ConnectionString"] = _containers.StorageConnectionString,
-            ["Storage:ContainerName"] = _containerName,
-        });
-        builder.Configuration.AddInMemoryCollection(Settings);
-        builder.Services.AddSingleton<TimeProvider>(Clock);
-        using var host = builder.Build();
+        using var host = BuildHost();
         return await IngestionApplication.RunAsync(host, command);
+    }
+
+    /// <summary>Runs a single slice, with what is already in the database.</summary>
+    public async Task<bool> RunAsync<THandler>()
+        where THandler : IFeatureHandler
+    {
+        using var host = BuildHost();
+        return await IngestionApplication.RunAsync(host, [typeof(THandler)]);
     }
 
     public async Task AddFundAsync(string cnpj, string? ticker = null, string? name = null) =>
@@ -62,5 +65,22 @@ internal sealed class IngestionSystem
     {
         await using var connection = new SqlConnection(ConnectionString);
         return (await connection.QueryAsync<T>(sql, parameters)).AsList();
+    }
+
+    private IHost BuildHost()
+    {
+        var builder = IngestionApplication.CreateBuilder([]);
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Database:ConnectionString"] = ConnectionString,
+            ["Storage:ConnectionString"] = _containers.StorageConnectionString,
+            ["Storage:ContainerName"] = _containerName,
+            ["DownloadSourceFiles:RetryDelay"] = "00:00:00.001",
+            ["Logging:LogLevel:Default"] = "Warning",
+        });
+        builder.Configuration.AddInMemoryCollection(Settings);
+        builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddHttpClient<CvmClient>().ConfigurePrimaryHttpMessageHandler(() => Cvm);
+        return builder.Build();
     }
 }

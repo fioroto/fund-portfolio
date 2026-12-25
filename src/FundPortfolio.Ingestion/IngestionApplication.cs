@@ -1,3 +1,4 @@
+using FundPortfolio.Ingestion.Features.DownloadSourceFiles;
 using FundPortfolio.Ingestion.Features.MigrateDatabase;
 using FundPortfolio.Ingestion.Shared;
 using FundPortfolio.Ingestion.Shared.Execution;
@@ -16,6 +17,10 @@ internal static class IngestionApplication
     /// <summary>The slices that each command runs, in order.</summary>
     private static readonly Dictionary<string, Type[]> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["ingest"] =
+        [
+            typeof(DownloadSourceFilesHandler),
+        ],
         ["migrate"] = [typeof(MigrateDatabaseHandler)],
     };
 
@@ -28,20 +33,23 @@ internal static class IngestionApplication
         var builder = Host.CreateApplicationBuilder(args);
         builder.Services
             .AddShared(builder.Configuration)
+            .AddDownloadSourceFiles()
             .AddMigrateDatabase();
         AddTelemetry(builder);
         return builder;
     }
 
     /// <summary>Runs one command and returns whether every slice finished without problems.</summary>
-    public static async Task<bool> RunAsync(IHost host, string command)
+    public static Task<bool> RunAsync(IHost host, string command) => RunAsync(host, Commands[command]);
+
+    public static async Task<bool> RunAsync(IHost host, IEnumerable<Type> handlers)
     {
         // Starting the host validates the configuration and turns the telemetry on.
         await host.StartAsync();
         try
         {
             var stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
-            var features = Commands[command].Select(feature => (IFeatureHandler)host.Services.GetRequiredService(feature));
+            var features = handlers.Select(handler => (IFeatureHandler)host.Services.GetRequiredService(handler));
             return await host.Services.GetRequiredService<FeatureRunner>().RunAsync(features, stopping);
         }
         finally

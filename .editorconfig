@@ -66,6 +66,9 @@ dotnet_naming_style.pascal_case.capitalization = pascal_case
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.MA0004.severity = none
 
+# The == operator already compares strings ordinally.
+dotnet_diagnostic.MA0006.severity = none
+
 # One type per file, except small records that only exist next to the type that uses them.
 dotnet_diagnostic.MA0048.severity = none
 
