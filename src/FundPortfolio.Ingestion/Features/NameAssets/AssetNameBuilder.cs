@@ -6,6 +6,7 @@ namespace FundPortfolio.Ingestion.Features.NameAssets;
 internal sealed class AssetNameBuilder
 {
     private readonly Dictionary<AssetKey, Declarations> _assets;
+    private readonly Dictionary<AssetKey, AssetKey> _tickers;
     private readonly CompanyDirectory _companies;
     private readonly FundDirectory _funds;
     private readonly ShareNamer _shares;
@@ -15,6 +16,7 @@ internal sealed class AssetNameBuilder
     private AssetNameBuilder(NamingInput input)
     {
         _assets = input.Declarations.GroupBy(declaration => declaration.AssetKey).ToDictionary(group => group.Key, group => new Declarations(group));
+        _tickers = FindTickers(input.NumberedAssets);
         _companies = new CompanyDirectory(input.Companies, _assets, input.Declarations);
         _funds = new FundDirectory(input.Funds, _assets, input.Declarations);
         _shares = new ShareNamer(_companies, _funds);
@@ -27,6 +29,15 @@ internal sealed class AssetNameBuilder
         var builder = new AssetNameBuilder(input);
         return [.. input.HeldAssets.Where(asset => builder.IsDeclared(asset.AssetKey) || !asset.HasName).Select(asset => builder.Name(asset.AssetKey))];
     }
+
+    /// <summary>
+    /// The ticker behind each number. The name that comes with the number is often cut and sometimes belongs to another
+    /// asset: a gold ETF would show "VanEck Agribusiness". If the funds disagree about the ticker, the name stays.
+    /// </summary>
+    private static Dictionary<AssetKey, AssetKey> FindTickers(IEnumerable<NumberedAsset> numberedAssets) => numberedAssets
+        .GroupBy(asset => asset.AssetKey, asset => asset.TickerKey)
+        .Where(group => group.Distinct().Count() == 1)
+        .ToDictionary(group => group.Key, group => group.First());
 
     /// <summary>
     /// When CVM remakes a month, an asset of an old version of a portfolio may have no declaration left. The name it
@@ -61,6 +72,7 @@ internal sealed class AssetNameBuilder
             AssetType.Stock or AssetType.Unit or AssetType.Bdr or AssetType.SubscriptionRight or AssetType.Etf => _shares.Name(key, said),
             AssetType.Fund => NameFundWithoutCnpj(key, said),
             AssetType.GovernmentBond => BondNamer.Name(key, said),
+            AssetType.Foreign when _tickers.TryGetValue(key, out var ticker) => NameUnderlying(ticker) with { AssetKey = key },
             AssetType.Foreign => ForeignNamer.Name(key, said),
             AssetType.Debenture => _credit.NameDebenture(key, said),
             AssetType.BankDeposit or AssetType.PrivateCredit => _credit.NameDepositOrCredit(key, said),

@@ -46,7 +46,7 @@ internal static partial class ForeignNamer
             return null;
         }
 
-        var name = Trailer().Replace(Leader().Replace(text.ToUpperInvariant(), string.Empty), string.Empty).Trim();
+        var name = Trailer().Replace(Leader().Replace(WithoutLostCharacters(text.ToUpperInvariant()), string.Empty), string.Empty).Trim();
         if (OffshoreCode().Match(name) is { Success: true } offshore)
         {
             name = offshore.Groups["name"].Success ? offshore.Groups["name"].Value : offshore.Groups["code"].Value;
@@ -58,6 +58,10 @@ internal static partial class ForeignNamer
             || (ticker is not null && name.Contains("OFFSHORE", StringComparison.Ordinal));
         return isUseless ? null : name;
     }
+
+    /// <summary>The file has a question mark where the manager typed "®" or a long dash: "NASDAQ-100? HIGH INCOME", "HBAR ? HEDERA".</summary>
+    private static string WithoutLostCharacters(string text) =>
+        text.Replace(" ? ", " - ", StringComparison.Ordinal).Replace("? ", " ", StringComparison.Ordinal);
 
     private static string FindKind(string? name, string? securityType) => securityType switch
     {

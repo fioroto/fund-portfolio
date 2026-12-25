@@ -118,10 +118,42 @@ public sealed class AssetNameBuilderTests
         Assert.Equal("iShares MSCI China ETF / MCHI, ETF no exterior / ", Text(asset));
     }
 
+    [Fact]
+    public void A_number_that_was_beside_a_ticker_is_the_asset_of_the_ticker()
+    {
+        var numbered = AssetKey.Create("FOREIGN", "9000170", "SPDR SP BIOTECH ETF");
+        var ticker = AssetKey.Foreign("NLR");
+
+        var asset = BuildNumbered(
+            [new NumberedAsset(numbered, ticker)],
+            Say(numbered, AssetType.Foreign, null, "SPDR SP BIOTECH ETF", funds: 2),
+            Say(ticker, AssetType.Foreign, "NLR", "9000170", funds: 10),
+            Say(ticker, AssetType.Foreign, "NLR", "VANECK URANIUM NUCLEAR ETF"));
+
+        Assert.Equal("VanEck Uranium Nuclear ETF / NLR, ETF no exterior / ", Text(asset));
+        Assert.Equal((numbered, "NLR"), (asset.AssetKey, asset.AssetCode));
+    }
+
+    [Fact]
+    public void A_number_that_was_beside_two_tickers_keeps_the_name_in_the_line()
+    {
+        var numbered = AssetKey.Create("FOREIGN", "9000132", "VANGUARD TOTAL BOND");
+
+        var asset = BuildNumbered(
+            [new NumberedAsset(numbered, AssetKey.Foreign("QQQ")), new NumberedAsset(numbered, AssetKey.Foreign("IBIT"))],
+            Say(numbered, AssetType.Foreign, null, "VANGUARD TOTAL BOND"),
+            Say(AssetKey.Foreign("QQQ"), AssetType.Foreign, "QQQ", "INVESCO QQQ TRUST"),
+            Say(AssetKey.Foreign("IBIT"), AssetType.Foreign, "IBIT", "ISHARES BITCOIN TRUST"));
+
+        Assert.Equal("Vanguard Total Bond / ETF no exterior / ", Text(asset));
+    }
+
     [Theory]
     [InlineData("Ação ordinária", "82", "3VINHIGH - VINLAND MACRO HIGH - 3VINHIGH", "Vinland Macro High", "Ação no exterior")]
     [InlineData("Fundos Offshore", null, "*** A Definir ***", "Ativo no exterior", "Nome não informado")]
     [InlineData("Título da Dívida Externa", null, "GLOBAL 2034", "Global 2034", "Título no exterior")]
+    [InlineData("Outros", null, "NEOS NASDAQ-100? HIGH INCOME ETF", "NEOS Nasdaq-100 High Income ETF", "ETF no exterior")]
+    [InlineData("Outros", null, "HBAR ? HEDERA", "Hbar - Hedera", "Ativo no exterior")]
     public void A_foreign_asset_without_ticker_has_the_name_in_the_line(string securityType, string? code, string text, string name, string description)
     {
         var asset = Build(Say(AssetKey.Create("FOREIGN", code, text), AssetType.Foreign, null, text) with { SecurityType = securityType });
@@ -262,6 +294,10 @@ public sealed class AssetNameBuilderTests
 
     private static NamedAsset Build(AssetKey key, params Declaration[] declarations) =>
         Assert.Single(AssetNameBuilder.Build(new NamingInput([new HeldAsset(key, HasName: false)], [PetrobrasShare, .. declarations], Companies, Funds)));
+
+    private static NamedAsset BuildNumbered(NumberedAsset[] numberedAssets, params Declaration[] declarations) =>
+        Assert.Single(AssetNameBuilder.Build(
+            new NamingInput([new HeldAsset(numberedAssets[0].AssetKey, HasName: true)], declarations, Companies, Funds) { NumberedAssets = numberedAssets }));
 
     private static Declaration Say(AssetKey key, AssetType type, string? code, string? text = null, int funds = 1) =>
         new(key, type, null, code, null, text, null, null, null, null, null, null, null, null, November, funds);

@@ -59,7 +59,10 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
             [.. from fund in await results.ReadAsync<(string Cnpj, string? Ticker, string? ListedName, string? CvmName, bool? IsEtf)>()
                 let cnpj = Cnpj.ParseOrNull(fund.Cnpj)
                 where cnpj is not null // The list belongs to another team, and may have lines that are not a fund yet.
-                select new KnownFund(cnpj.Value, fund.Ticker, fund.ListedName, fund.CvmName, fund.IsEtf)]);
+                select new KnownFund(cnpj.Value, fund.Ticker, fund.ListedName, fund.CvmName, fund.IsEtf)])
+        {
+            NumberedAssets = await ReadNumberedAssetsAsync(cancellationToken),
+        };
     }
 
     /// <summary>Writes what is new or different and returns how many rows changed.</summary>
@@ -98,6 +101,37 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
         var changed = await connection.ExecuteAsync(new CommandDefinition(Sql, transaction: transaction, cancellationToken: cancellationToken));
         await transaction.CommitAsync(cancellationToken);
         return changed;
+    }
+
+    /// <summary>
+    /// A fund declares what it has abroad by ticker and, in the place of the name, by the number that the administrator
+    /// gives to it. Months later, only by the number. The fund must have held that ticker itself, because another one may
+    /// use the number for something else. A short number, such as 82, stands for many assets.
+    /// </summary>
+    private async Task<IReadOnlyList<NumberedAsset>> ReadNumberedAssetsAsync(CancellationToken cancellationToken)
+    {
+        const string Sql = """
+            select distinct AssetKey, TickerKey
+            from (
+                select numbered.AssetKey, known.AssetKey as TickerKey,
+                    rank() over (partition by numbered.Cnpj, numbered.AssetKey order by earlier.ReferenceDate desc) as Position
+                from (
+                    select portfolio.Cnpj, holding.AssetKey, min(portfolio.ReferenceDate) as FirstReferenceDate
+                    from portfolio.Holding as holding
+                    join portfolio.Portfolio as portfolio on portfolio.PortfolioId = holding.PortfolioId
+                    where holding.AssetKey like 'FOREIGN|[0-9][0-9][0-9][0-9][0-9]%|%'
+                    group by portfolio.Cnpj, holding.AssetKey
+                ) as numbered
+                join portfolio.Portfolio as earlier on earlier.Cnpj = numbered.Cnpj and earlier.ReferenceDate < numbered.FirstReferenceDate
+                join portfolio.Holding as known on known.PortfolioId = earlier.PortfolioId
+                join portfolio.DeclaredAsset as declared on declared.ReferenceDate = earlier.ReferenceDate and declared.AssetKey = known.AssetKey
+                where declared.AssetType = 'Foreign' and declared.AssetCode is not null and declared.DeclaredName not like '%[^0-9]%'
+                    and numbered.AssetKey like 'FOREIGN|' + declared.DeclaredName collate Latin1_General_100_BIN2 + '|%'
+            ) as candidate
+            where Position = 1;
+            """;
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        return (await connection.QueryAsync<NumberedAsset>(new CommandDefinition(Sql, cancellationToken: cancellationToken))).AsList();
     }
 
     private static string? Truncate(string? text, int maxLength) => text is null || text.Length <= maxLength ? text : text[..maxLength];

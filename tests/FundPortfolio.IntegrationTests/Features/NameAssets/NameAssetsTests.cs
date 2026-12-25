@@ -67,6 +67,42 @@ public sealed class NameAssetsTests(Containers containers)
         Assert.StartsWith($"{key} / Nome da Lista", Assert.Single(await AssetsAsync(system, key)), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// In October the fund writes the ticker and, in the place of the name, the number that the administrator gives to
+    /// the asset. In November, only the number, beside the name of something else. Another fund, that did not hold the
+    /// ticker in October, uses the same number for an asset of its own.
+    /// </summary>
+    [Fact]
+    public async Task A_number_is_the_ticker_that_the_same_fund_held_before()
+    {
+        const string Excerpt = ";9000032;;2014-04-28;;;ISHARES CORE SP500;";
+        var system = await CreateAsync();
+        await system.AddFundAsync(CdaExcerpt.Ivvb11);
+        system.Settings["DownloadSourceFiles:MonthsToKeepUpToDate"] = "2";
+        system.Cvm.Publish("cda_fi_202610.zip", CdaExcerpt.Load()
+            .Replace(Excerpt, ";IVV;;2014-04-28;;;9000032;")
+            .MoveTo(new DateOnly(2026, 10, 31))
+            .ToZip());
+        system.Cvm.Publish("cda_fi_202611.zip", CdaExcerpt.Load()
+            .Replace(Excerpt, ";9000032;;2014-04-28;;;VANECK AGRIBUSINESS;")
+            .AddLine("cda_fi_BLC_7", AbroadLine("IVV US", "ISHARES CORE S&P 500 ETF"))
+            .AddLine("cda_fi_BLC_7", AbroadLine("9000032", "VANGUARD TOTAL BOND"))
+            .ToZip());
+
+        Assert.True(await RunAsync(system));
+
+        Assert.Equal(
+            [
+                "FOREIGN|9000032|VANECK AGRIBUSINESS / iShares Core S&P 500 ETF / IVV, ETF no exterior",
+                "FOREIGN|9000032|VANGUARD TOTAL BOND / Vanguard Total Bond / ETF no exterior",
+            ],
+            await AssetsAsync(system, "FOREIGN|9000032|VANECK AGRIBUSINESS", "FOREIGN|9000032|VANGUARD TOTAL BOND"));
+    }
+
+    /// <summary>A position of the master fund, small enough for its portfolio to add up.</summary>
+    private static string AbroadLine(string code, string name) =>
+        $"CLASSES - FIF;20.485.420/0001-12;PSO OPT MASTER;2026-11-30;Investimento no Exterior;Fundos Offshore;N;Para negociação;;;;;1;100.00;;;;;{name};;28;ESTADOS UNIDOS DA AMÉRICA;;;{code};N;;;;;;";
+
     private async Task<IngestionSystem> CreateAsync()
     {
         var system = await IngestionSystem.CreateAsync(containers);
