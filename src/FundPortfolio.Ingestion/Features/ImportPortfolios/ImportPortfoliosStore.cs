@@ -1,4 +1,3 @@
-using System.Data;
 using Dapper;
 using FundPortfolio.Ingestion.Shared;
 using FundPortfolio.Ingestion.Shared.Database;
@@ -10,6 +9,8 @@ namespace FundPortfolio.Ingestion.Features.ImportPortfolios;
 internal sealed class ImportPortfoliosStore(SqlConnectionFactory connections)
 {
     private const int MaxFundNameLength = 250;
+
+    private static readonly IdSequence PortfolioIds = new("portfolio.PortfolioId");
 
     private static readonly BulkTable<NewPortfolio> PortfolioTable = new BulkTable<NewPortfolio>("portfolio.Portfolio")
         .Column("PortfolioId", row => row.PortfolioId)
@@ -89,7 +90,7 @@ internal sealed class ImportPortfoliosStore(SqlConnectionFactory connections)
             .ToList();
         if (changed.Count > 0)
         {
-            var firstId = await ReserveIdsAsync(changed.Count, connection, transaction, cancellationToken);
+            var firstId = await PortfolioIds.ReserveAsync(changed.Count, connection, transaction, cancellationToken);
             var rows = changed
                 .Select((item, index) => new NewPortfolio(
                     firstId + index, (item.Latest?.Version ?? 0) + 1, file.SourceFileId, item.Hash, item.Portfolio))
@@ -133,18 +134,6 @@ internal sealed class ImportPortfoliosStore(SqlConnectionFactory connections)
         var versions = await connection.QueryAsync<LatestVersion>(new CommandDefinition(
             Sql, new { referenceDate }, transaction, cancellationToken: cancellationToken));
         return versions.ToDictionary(version => version.Cnpj);
-    }
-
-    private static async Task<int> ReserveIdsAsync(
-        int count, SqlConnection connection, SqlTransaction transaction, CancellationToken cancellationToken)
-    {
-        var parameters = new DynamicParameters();
-        parameters.Add("sequence_name", "portfolio.PortfolioId");
-        parameters.Add("range_size", count, DbType.Int64);
-        parameters.Add("range_first_value", dbType: DbType.Object, direction: ParameterDirection.Output);
-        await connection.ExecuteAsync(new CommandDefinition(
-            "sys.sp_sequence_get_range", parameters, transaction, commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken));
-        return parameters.Get<int>("range_first_value");
     }
 
     private static string? Truncate(string? text, int maxLength) => text is null || text.Length <= maxLength ? text : text[..maxLength];

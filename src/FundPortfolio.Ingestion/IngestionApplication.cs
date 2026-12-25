@@ -1,4 +1,5 @@
 using FundPortfolio.Ingestion.Features.DownloadSourceFiles;
+using FundPortfolio.Ingestion.Features.ExpandPortfolios;
 using FundPortfolio.Ingestion.Features.ImportPortfolios;
 using FundPortfolio.Ingestion.Features.MatchIssuers;
 using FundPortfolio.Ingestion.Features.MigrateDatabase;
@@ -24,6 +25,7 @@ internal static class IngestionApplication
         typeof(ImportPortfoliosHandler),
         typeof(MatchIssuersHandler),
         typeof(NameAssetsHandler),
+        typeof(ExpandPortfoliosHandler),
     ];
 
     /// <summary>The slices that each command runs, in order.</summary>
@@ -51,6 +53,7 @@ internal static class IngestionApplication
             .AddImportPortfolios()
             .AddMatchIssuers()
             .AddNameAssets()
+            .AddExpandPortfolios()
             .AddMigrateDatabase();
         if (Reprocess.Equals(args.FirstOrDefault(), StringComparison.OrdinalIgnoreCase))
         {

@@ -1,6 +1,4 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
+using FundPortfolio.Ingestion.Shared;
 
 namespace FundPortfolio.Ingestion.Features.ImportPortfolios;
 
@@ -26,23 +24,13 @@ internal sealed record CheckedPortfolio(
     /// <summary>Changes only when something that would be stored changes.</summary>
     public string ComputeContentHash()
     {
-        var text = new StringBuilder();
-        Append(Fund.Name, Fund.IsEtf, Fund.NetAssetValue, HiddenPercentage, GrossHiddenPercentage, HiddenUntil, UndetailedPercentage, RejectionReason);
+        var hash = new ContentHash().AddLine(
+            Fund.Name, Fund.IsEtf, Fund.NetAssetValue, HiddenPercentage, GrossHiddenPercentage, HiddenUntil, UndetailedPercentage, RejectionReason);
         foreach (var holding in Holdings)
         {
-            Append(holding.AssetKey, holding.Kind, holding.Quantity, holding.MarketValue, holding.Weight);
+            hash.AddLine(holding.AssetKey, holding.Kind, holding.Quantity, holding.MarketValue, holding.Weight);
         }
 
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
-
-        void Append(params ReadOnlySpan<object?> values)
-        {
-            foreach (var value in values)
-            {
-                text.Append(value is decimal number ? number.ToString("0.########", CultureInfo.InvariantCulture) : Convert.ToString(value, CultureInfo.InvariantCulture)).Append(';');
-            }
-
-            text.Append('\n');
-        }
+        return hash.ToString();
     }
 }

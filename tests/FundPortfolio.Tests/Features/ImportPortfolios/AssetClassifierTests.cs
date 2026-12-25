@@ -69,6 +69,20 @@ public sealed class AssetClassifierTests
     }
 
     [Fact]
+    public void A_fund_does_not_hold_itself_even_when_it_writes_its_own_CNPJ_as_the_issuer()
+    {
+        var position = _classifier.Classify(Line(Application.Share, "Ação ordinária") with
+        {
+            Fund = Fiagro,
+            Description = "Ações Rodovias Tietê",
+            IssuerCnpj = Fiagro,
+        });
+
+        Assert.Null(position.Asset.Key.HeldFund);
+        Assert.Equal(AssetType.Stock, position.Asset.Type);
+    }
+
+    [Fact]
     public void Only_cvm_says_what_an_etf_is()
     {
         var position = _classifier.Classify(Line(Application.FundQuota, "Fundos de Índice") with { IssuerCnpj = Fiagro, IssuerName = "URA FIAGRO" });

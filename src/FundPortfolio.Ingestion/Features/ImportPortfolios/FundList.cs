@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using FundPortfolio.Ingestion.Shared;
 
 namespace FundPortfolio.Ingestion.Features.ImportPortfolios;
@@ -13,7 +11,12 @@ internal sealed record FundList(IReadOnlyDictionary<Cnpj, string?> Funds)
     /// </summary>
     public string ComputeHash()
     {
-        var text = string.Join(',', Funds.Select(fund => $"{fund.Key} {fund.Value}").Order(StringComparer.Ordinal));
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        var hash = new ContentHash();
+        foreach (var (cnpj, ticker) in Funds.OrderBy(fund => fund.Key.Value, StringComparer.Ordinal))
+        {
+            hash.AddLine(cnpj, ticker);
+        }
+
+        return hash.ToString();
     }
 }

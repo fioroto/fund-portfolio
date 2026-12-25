@@ -88,7 +88,7 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
     private IdentifiedAsset Share(CdaLine line, AssetType type)
     {
         var ticker = FindTicker(line.Code) ?? FindTicker(line.Description);
-        if (line.IssuerCnpj is { } issuer && (ticker is null || QuotaTicker().IsMatch(ticker)) && (funds.ContainsKey(issuer) || heldFunds.Contains(issuer)))
+        if (line.IssuerCnpj is { } issuer && IsQuota(issuer, ticker, line.Fund))
         {
             return Fund(issuer, line) with { Code = ticker };
         }
@@ -102,6 +102,15 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
             ? foreign
             : new IdentifiedAsset(AssetKey.Create("EQUITY", line.Code, line.Description, line.IssuerCnpj?.Value), type, Name: line.Description);
     }
+
+    /// <summary>
+    /// The CNPJ of the issuer tells a quota from a share. A fund does not hold itself: the ones that invest in
+    /// companies sometimes write their own CNPJ next to the shares.
+    /// </summary>
+    private bool IsQuota(Cnpj issuer, string? ticker, Cnpj holder) =>
+        issuer != holder
+        && (ticker is null || QuotaTicker().IsMatch(ticker))
+        && (funds.ContainsKey(issuer) || heldFunds.Contains(issuer));
 
     private IdentifiedAsset FundQuota(CdaLine line) => line.IssuerCnpj is { } cnpj
         ? Fund(cnpj, line)
