@@ -2,6 +2,7 @@ using FundPortfolio.Ingestion.Features.DownloadSourceFiles;
 using FundPortfolio.Ingestion.Features.ImportPortfolios;
 using FundPortfolio.Ingestion.Features.MatchIssuers;
 using FundPortfolio.Ingestion.Features.MigrateDatabase;
+using FundPortfolio.Ingestion.Features.NameAssets;
 using FundPortfolio.Ingestion.Shared;
 using FundPortfolio.Ingestion.Shared.Execution;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ internal static class IngestionApplication
     [
         typeof(ImportPortfoliosHandler),
         typeof(MatchIssuersHandler),
+        typeof(NameAssetsHandler),
     ];
 
     /// <summary>The slices that each command runs, in order.</summary>
@@ -48,6 +50,7 @@ internal static class IngestionApplication
             .AddDownloadSourceFiles()
             .AddImportPortfolios()
             .AddMatchIssuers()
+            .AddNameAssets()
             .AddMigrateDatabase();
         if (Reprocess.Equals(args.FirstOrDefault(), StringComparison.OrdinalIgnoreCase))
         {
