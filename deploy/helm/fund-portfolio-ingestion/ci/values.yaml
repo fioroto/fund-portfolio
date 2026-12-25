@@ -13,6 +13,7 @@ storage:
   serviceUri: https://example.blob.core.windows.net
 egressProxy:
   url: http://proxy.example.com:8080
+  caConfigMap: proxy-ca
 telemetry:
   otlpEndpoint: http://collector.monitoring:4317
 settings:

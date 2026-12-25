@@ -65,6 +65,10 @@ spec:
         - name: NO_PROXY
           value: {{ $values.egressProxy.noProxy | quote }}
         {{- end }}
+        {{- if $values.egressProxy.caConfigMap }}
+        - name: SSL_CERT_DIR
+          value: /etc/ssl/certs:/etc/ssl/proxy
+        {{- end }}
         {{- if $values.telemetry.otlpEndpoint }}
         - name: OTEL_SERVICE_NAME
           value: {{ .root.Chart.Name }}
@@ -82,6 +86,18 @@ spec:
         readOnlyRootFilesystem: true
         capabilities:
           drop: [ALL]
+      {{- if $values.egressProxy.caConfigMap }}
+      volumeMounts:
+        - name: proxy-ca
+          mountPath: /etc/ssl/proxy
+          readOnly: true
+      {{- end }}
+  {{- with $values.egressProxy.caConfigMap }}
+  volumes:
+    - name: proxy-ca
+      configMap:
+        name: {{ . }}
+  {{- end }}
   {{- with $values.nodeSelector }}
   nodeSelector:
     {{- toYaml . | nindent 4 }}

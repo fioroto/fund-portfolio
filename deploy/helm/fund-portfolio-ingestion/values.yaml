@@ -46,6 +46,8 @@ egressProxy:
   url: ""
   # Hosts that do not go through the proxy.
   noProxy: .blob.core.windows.net
+  # When the proxy opens the TLS connections: the ConfigMap with its certificate, in PEM.
+  caConfigMap: ""
 
 networkPolicy:
   # Nothing comes in, and only these ports go out, plus those of the proxy and of the collector. Kubernetes does not
