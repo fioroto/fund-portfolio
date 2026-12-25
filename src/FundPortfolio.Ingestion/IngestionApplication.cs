@@ -1,4 +1,5 @@
 using FundPortfolio.Ingestion.Features.DownloadSourceFiles;
+using FundPortfolio.Ingestion.Features.ImportPortfolios;
 using FundPortfolio.Ingestion.Features.MigrateDatabase;
 using FundPortfolio.Ingestion.Shared;
 using FundPortfolio.Ingestion.Shared.Execution;
@@ -14,13 +15,18 @@ namespace FundPortfolio.Ingestion;
 /// <summary>The composition of the program: the only place that knows every slice and their order.</summary>
 internal static class IngestionApplication
 {
+    private const string Reprocess = "reprocess";
+
+    private static readonly Type[] ProcessingHandlers =
+    [
+        typeof(ImportPortfoliosHandler),
+    ];
+
     /// <summary>The slices that each command runs, in order.</summary>
     private static readonly Dictionary<string, Type[]> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["ingest"] =
-        [
-            typeof(DownloadSourceFilesHandler),
-        ],
+        ["ingest"] = [typeof(DownloadSourceFilesHandler), .. ProcessingHandlers],
+        [Reprocess] = ProcessingHandlers,
         ["migrate"] = [typeof(MigrateDatabaseHandler)],
     };
 
@@ -30,11 +36,21 @@ internal static class IngestionApplication
 
     public static HostApplicationBuilder CreateBuilder(string[] args)
     {
-        var builder = Host.CreateApplicationBuilder(args);
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
         builder.Services
             .AddShared(builder.Configuration)
             .AddDownloadSourceFiles()
+            .AddImportPortfolios()
             .AddMigrateDatabase();
+        if (Reprocess.Equals(args.FirstOrDefault(), StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Services.Configure<ImportPortfoliosOptions>(options => options.RereadAll = true);
+        }
+
         AddTelemetry(builder);
         return builder;
     }

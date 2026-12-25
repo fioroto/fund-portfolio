@@ -44,7 +44,6 @@ public sealed class VerticalSliceTests
         Classes().That().ResideInNamespaceMatching($"^{Features}")
             .And().DoNotHaveNameMatching("(Store|Client|Handler|Registration)$")
             .Should().NotDependOnAny(outsideWorld)
-            .WithoutRequiringPositiveResults()
             .Check(Ingestion);
     }
 }

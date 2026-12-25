@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.zip binary
+# The files of CVM are Latin-1 with Windows line breaks: keep every byte.
+tests/Excerpts/**/*.csv -text

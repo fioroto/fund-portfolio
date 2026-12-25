@@ -40,6 +40,24 @@ public sealed class MigrateDatabaseTests(Containers containers)
         Assert.Equal([("00000000000191", null, "Fund with leading zeros"), ("10406511000161", "BOVA11", "iShares Ibovespa")], funds);
     }
 
+    [Fact]
+    public async Task Reads_a_fund_list_with_another_collation()
+    {
+        var system = await IngestionSystem.CreateAsync(containers);
+        await system.ExecuteAsync(
+            "alter table dbo.FundList alter column Cnpj varchar(18) collate Latin1_General_BIN2 not null;"
+            + "alter table dbo.FundList alter column Ticker varchar(10) collate Latin1_General_BIN2;"
+            + "alter table dbo.FundList alter column FundName nvarchar(200) collate Latin1_General_BIN2;");
+        await system.AddFundAsync("10.406.511/0001-61", "BOVA11", "iShares Ibovespa");
+
+        Assert.True(await system.RunAsync("migrate"));
+
+        foreach (var view in ContractViews)
+        {
+            Assert.Equal(view == "vw_Coverage" ? [1] : [0], await system.QueryAsync<int>($"select count(*) from pub.{view};"));
+        }
+    }
+
     [Theory]
     [InlineData("FundList:Table", "dbo.FundList; drop table dbo.FundList")]
     [InlineData("FundList:CnpjColumn", "Cnpj, 1")]

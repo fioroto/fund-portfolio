@@ -38,6 +38,15 @@ internal sealed class IngestionSystem
         return system;
     }
 
+    /// <summary>From now on the program connects with an identity that only has this database role.</summary>
+    public async Task UseRoleAsync(string role)
+    {
+        var login = $"test_{Guid.NewGuid():N}";
+        var password = $"aA1!{Guid.NewGuid():N}";
+        await ExecuteAsync($"create login {login} with password = '{password}'; create user {login} for login {login}; alter role {role} add member {login};");
+        Settings["Database:ConnectionString"] = new SqlConnectionStringBuilder(ConnectionString) { UserID = login, Password = password }.ConnectionString;
+    }
+
     public async Task<bool> RunAsync(string command)
     {
         using var host = BuildHost();

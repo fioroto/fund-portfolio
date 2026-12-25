@@ -1,0 +1,137 @@
+using FundPortfolio.Ingestion.Features.ImportPortfolios;
+using FundPortfolio.Ingestion.Shared;
+using FundPortfolio.Tests.Support;
+
+namespace FundPortfolio.Tests.Features.ImportPortfolios;
+
+/// <summary>Reads the real excerpt and compares it with what the managers declared.</summary>
+public sealed class CdaReaderTests
+{
+    private static readonly HashSet<Cnpj> FundList =
+        [.. new[] { CdaExcerpt.Bova11, CdaExcerpt.Ivvb11, CdaExcerpt.ShortTreasuryEtf, CdaExcerpt.DebentureEtf, CdaExcerpt.FeederFund }.Select(Cnpj.Parse)];
+
+    [Fact]
+    public void Every_portfolio_of_the_excerpt_closes()
+    {
+        var month = Read(CdaExcerpt.Load());
+
+        Assert.Equal(new DateOnly(2026, 11, 30), month.ReferenceDate);
+        Assert.Equal(6, month.Portfolios.Count);
+        Assert.All(month.Portfolios, portfolio =>
+        {
+            var checkedPortfolio = Check(month, portfolio);
+            Assert.Null(checkedPortfolio.RejectionReason);
+            Assert.InRange(checkedPortfolio.UndetailedPercentage, -0.5m, 0.5m);
+        });
+    }
+
+    [Fact]
+    public void Ivvb11_is_a_single_foreign_etf()
+    {
+        var portfolio = Check(CdaExcerpt.Ivvb11);
+
+        Assert.Equal(["FOREIGN|9000032|ISHARES CORE SP500", "CASH", "RECEIVABLE", "PAYABLE"], portfolio.Holdings.Select(holding => holding.AssetKey.Value));
+        Assert.Equal([99.873317m, 0.142940m, 0.016793m, -0.033050m], portfolio.Holdings.Select(holding => holding.Weight));
+    }
+
+    [Fact]
+    public void Bova11_adds_the_lent_shares_to_its_own()
+    {
+        var portfolio = Check(CdaExcerpt.Bova11);
+
+        // 1.84 % in the portfolio and 2.70 % lent.
+        Assert.Equal(4.535216m, portfolio.Holdings.Single(holding => holding.AssetKey == AssetKey.Equity("PETR3")).Weight);
+        Assert.Equal(
+            ["ITUB4", "VALE3", "PETR4", "AXIA3", "PETR3", "SBSP3", "ITSA4", "B3SA3", "BBDC4"],
+            portfolio.Holdings.Take(9).Select(holding => holding.AssetKey.Value["EQUITY|".Length..]));
+    }
+
+    [Fact]
+    public void Each_maturity_of_a_government_bond_is_a_line()
+    {
+        var portfolio = Check(CdaExcerpt.ShortTreasuryEtf);
+
+        Assert.Equal(
+            ["BOND|210100|2027-03-01", "BOND|210100|2027-09-01", "BOND|210100|2028-03-01", "BOND|210100|2028-09-01", "BOND|210100|2029-03-01"],
+            portfolio.Holdings.Take(5).Select(holding => holding.AssetKey.Value).Order(StringComparer.Ordinal));
+        Assert.All(portfolio.Holdings.Take(5), holding => Assert.Equal(20m, Math.Round(holding.Weight!.Value)));
+        Assert.Contains(portfolio.Holdings, holding => holding.AssetKey == AssetKey.Repo);
+    }
+
+    [Fact]
+    public void The_master_is_followed_because_a_fund_of_the_list_holds_it()
+    {
+        var month = Read(CdaExcerpt.Load());
+
+        var feeder = Check(month, month.Portfolios.Single(portfolio => portfolio.Fund.Cnpj.Value == CdaExcerpt.FeederFund));
+        Assert.Equal(("FUND|20485420000112", 99.49m), (feeder.Holdings[0].AssetKey.Value, Math.Round(feeder.Holdings[0].Weight!.Value, 2)));
+        Assert.Contains(month.Portfolios, portfolio => portfolio.Fund.Cnpj.Value == CdaExcerpt.MasterFund);
+    }
+
+    [Fact]
+    public void Other_funds_tell_the_isin_and_the_short_name_that_the_etf_does_not_give()
+    {
+        var month = Read(CdaExcerpt.Load());
+
+        Assert.Contains(month.Assets, item => item.Asset is { AssetKey.Value: "EQUITY|BBAS3", Isin: "BRBBASACNOR3", DeclaredName: not null });
+        Assert.Contains(month.Assets, item => item.Asset is { AssetKey.Value: "BOND|210100|2028-09-01", Isin: not null });
+        Assert.Contains(month.Assets, item => item.Asset is { AssetKey.Value: "DEBENTURE|RENTA5", StartDate: { Year: 2023, Month: 8, Day: 11 }, MaturityDate: not null });
+    }
+
+    [Fact]
+    public void Equal_declarations_are_counted_by_fund()
+    {
+        var month = Read(CdaExcerpt.Load());
+
+        var declarations = month.Assets.Where(item => item.Asset.AssetKey == AssetKey.Fund(Cnpj.Parse("09215250000113"))).ToList();
+        Assert.Equal([("BTG PACTUAL TESOURO SELIC FUNDO DE INVESTIMENTO RENDA FIXA REFERENCIADO DI", 2)], declarations.Select(item => (item.Asset.DeclaredName, item.FundCount)));
+    }
+
+    [Fact]
+    public void Hidden_positions_come_from_their_own_file()
+    {
+        const string Header = "TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;DENOM_SOCIAL;DT_COMPTC;TP_APLIC;VL_VENDA_NEGOC;VL_AQUIS_NEGOC;VL_MERC_POS_FINAL;VL_CUSTO_POS_FINAL;DT_CONFID_APLIC";
+        var month = Read(CdaExcerpt.Load()
+            .AddLine("cda_fi_CONFID", Header)
+            .AddLine("cda_fi_CONFID", "CLASSES - FIF;20.485.420/0001-12;PSO OPT MASTER;2026-11-30;Ações;0.00;0.00;1708699.61;;2027-02-28"));
+
+        var master = Check(month, month.Portfolios.Single(portfolio => portfolio.Fund.Cnpj.Value == CdaExcerpt.MasterFund));
+        Assert.Equal((1m, new DateOnly(2027, 2, 28)), (Math.Round(master.HiddenPercentage, 4), master.HiddenUntil));
+    }
+
+    [Fact]
+    public void Refuses_a_file_without_an_expected_column()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => Read(CdaExcerpt.Load().Replace("CD_SELIC", "CODIGO_SELIC")));
+
+        Assert.Contains("CD_SELIC", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Refuses_a_zip_without_one_of_the_files() =>
+        Assert.Throws<InvalidDataException>(() => Read(CdaExcerpt.Load().RemoveFile("cda_fi_BLC_4")));
+
+    [Fact]
+    public void Refuses_the_file_of_another_month() =>
+        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202610", FundList));
+
+    [Fact]
+    public void Refuses_what_is_not_a_zip()
+    {
+        var zip = CdaExcerpt.Load().ToZip();
+
+        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream("<!DOCTYPE html>"u8.ToArray()), "202611", FundList));
+        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(zip[..(zip.Length / 2)]), "202611", FundList));
+    }
+
+    private static CdaMonth Read(CdaExcerpt excerpt) => CdaReader.Read(new MemoryStream(excerpt.ToZip()), "202611", FundList);
+
+    private static CheckedPortfolio Check(string cnpj)
+    {
+        var month = Read(CdaExcerpt.Load());
+        return Check(month, month.Portfolios.Single(portfolio => portfolio.Fund.Cnpj.Value == cnpj));
+    }
+
+    private static CheckedPortfolio Check(CdaMonth month, DeclaredPortfolio portfolio) =>
+        PortfolioChecker.Check(portfolio, month.SharePrices, new ImportPortfoliosOptions());
+}
