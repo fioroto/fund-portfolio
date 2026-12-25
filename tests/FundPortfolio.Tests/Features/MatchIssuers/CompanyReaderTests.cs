@@ -34,14 +34,26 @@ public sealed class CompanyReaderTests
     }
 
     [Fact]
-    public void Reads_the_sector_and_the_codes_of_the_shares()
+    public void Reads_the_codes_of_the_shares()
     {
         var file = CompanyReader.ReadRegistrationForms(new MemoryStream(CompanyExcerpt.RegistrationForms()));
 
-        // CVM says "Emp. Adm. Part. - Intermediação Financeira".
-        Assert.Equal(new Company(Itausa, "ITAÚSA S.A.", Sector: "Intermediação Financeira"), file.Companies.Single(company => company.Cnpj == Itausa));
         Assert.Contains(("ITSA", Itausa), file.Codes);
         Assert.DoesNotContain(file.Codes, code => code.IssuerCode.All(char.IsAsciiDigit));
+    }
+
+    // CVM writes "Emp. Adm. Part. - Máqs., Equip., Veíc. e Peças" for WEG and the full name for Embraer.
+    [Theory]
+    [InlineData("ITAÚSA S.A.", "Intermediação Financeira")]
+    [InlineData("EMBRAER S.A.", "Máquinas, Equipamentos, Veículos e Peças")]
+    [InlineData("WEG S.A.", "Máquinas, Equipamentos, Veículos e Peças")]
+    [InlineData("CONSTRUTORA TENDA S.A.", "Construção Civil, Mat. Constr. e Decoração")]
+    [InlineData("MULTIPLAN - EMPREEND IMOBILIARIOS S.A.", "Construção Civil, Mat. Constr. e Decoração")]
+    public void A_holding_is_in_the_sector_of_the_companies_that_it_holds(string legalName, string sector)
+    {
+        var companies = CompanyReader.ReadRegistrationForms(new MemoryStream(CompanyExcerpt.RegistrationForms())).Companies;
+
+        Assert.Equal(sector, companies.Single(company => company.LegalName == legalName).Sector);
     }
 
     [Fact]

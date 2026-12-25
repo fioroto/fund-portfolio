@@ -14,6 +14,13 @@ internal static partial class CompanyReader
     private const int IssuerCodeLength = 4;
     private const string HoldingPrefix = "Emp. Adm. Part. - ";
 
+    /// <summary>The sectors that the form writes in one way for holdings and in another for the other companies.</summary>
+    private static readonly Dictionary<string, string> SectorsOfHoldings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Const. Civil, Mat. Const. e Decoração"] = "Construção Civil, Mat. Constr. e Decoração",
+        ["Máqs., Equip., Veíc. e Peças"] = "Máquinas, Equipamentos, Veículos e Peças",
+    };
+
     /// <summary>The register of companies (<c>cad_cia_aberta.csv</c>): names.</summary>
     public static CompanyFile ReadRegister(Stream content)
     {
@@ -85,16 +92,23 @@ internal static partial class CompanyReader
         {
             if (Cnpj.TryParse(reader.Text(cnpjColumn), out var cnpj))
             {
-                // The holding of a bank is in the same sector as the bank.
-                var sector = reader.TextOrNull(sectorColumn);
-                companies.Add(new Company(
-                    cnpj,
-                    reader.TextOrNull(legalNameColumn),
-                    Sector: sector?.StartsWith(HoldingPrefix, StringComparison.OrdinalIgnoreCase) == true ? sector[HoldingPrefix.Length..] : sector));
+                companies.Add(new Company(cnpj, reader.TextOrNull(legalNameColumn), Sector: ReadSector(reader.TextOrNull(sectorColumn))));
             }
         }
 
         return companies;
+    }
+
+    /// <summary>The holding of a bank is in the same sector as the bank.</summary>
+    private static string? ReadSector(string? text)
+    {
+        if (text?.StartsWith(HoldingPrefix, StringComparison.OrdinalIgnoreCase) != true)
+        {
+            return text;
+        }
+
+        var sector = text[HoldingPrefix.Length..];
+        return SectorsOfHoldings.GetValueOrDefault(sector, sector);
     }
 
     private static List<(string IssuerCode, Cnpj Cnpj)> ReadCodes(CvmZip zip)

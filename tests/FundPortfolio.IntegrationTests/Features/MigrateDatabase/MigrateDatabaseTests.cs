@@ -75,8 +75,10 @@ public sealed class MigrateDatabaseTests(Containers containers)
     [Fact]
     public async Task Api_reads_the_contract_and_nothing_else()
     {
+        // In production the migration has an identity of its own, which is not the owner of the database.
         var system = await IngestionSystem.CreateAsync(containers);
-        await system.RunAsync("migrate");
+        await system.UseRoleAsync("db_owner");
+        Assert.True(await system.RunAsync("migrate"));
         await system.ExecuteAsync("create user ApiUser without login; alter role portfolio_reader add member ApiUser;");
 
         await using var connection = new SqlConnection(system.ConnectionString);

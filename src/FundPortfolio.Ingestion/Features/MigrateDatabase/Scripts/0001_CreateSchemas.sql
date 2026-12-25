@@ -1,11 +1,12 @@
 -- ingestion: files received from CVM and the list of funds to follow.
 -- portfolio: portfolios, assets and what is published.
 -- pub:       read-only contract with the API.
-create schema ingestion;
+-- All belong to dbo, like the list of funds. Otherwise the API would need permission on the tables behind the views.
+create schema ingestion authorization dbo;
 go
-create schema portfolio;
+create schema portfolio authorization dbo;
 go
-create schema pub;
+create schema pub authorization dbo;
 go
 
 -- The ingestion identity writes data and never changes the structure.
