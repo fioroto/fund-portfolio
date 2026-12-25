@@ -1,0 +1,155 @@
+using FundPortfolio.IntegrationTests.Infrastructure;
+using FundPortfolio.Tests.Support;
+
+namespace FundPortfolio.IntegrationTests.Features.PublishPortfolios;
+
+/// <summary>Runs the whole program and reads what the API reads.</summary>
+public sealed class PublishPortfoliosTests(Containers containers)
+{
+    private const string October = "cda_fi_202610.zip";
+    private const string November = "cda_fi_202611.zip";
+
+    [Fact]
+    public async Task The_api_reads_the_portfolio_with_names_weights_and_the_funds_inside_opened()
+    {
+        var system = await CreateAsync(CdaExcerpt.Ivvb11, CdaExcerpt.FeederFund);
+        await system.UseRoleAsync("ingestion_writer");
+
+        Assert.True(await system.RunAsync("ingest"));
+
+        Assert.Equal([(CdaExcerpt.FeederFund, 17), (CdaExcerpt.Ivvb11, 4)], await system.QueryAsync<(string, int)>(
+            "select Cnpj, AssetCount from pub.vw_CurrentPortfolio where ReferenceDate = '2026-11-30' order by Cnpj;"));
+        Assert.Equal([("iShares Core SP500", 99.873317m)], await system.QueryAsync<(string, decimal)>(
+            "select AssetName, Weight from pub.vw_LookThroughHolding where Cnpj = @cnpj and SortOrder = 1;", new { cnpj = CdaExcerpt.Ivvb11 }));
+
+        const string Largest = "select top (1) HeldFundCnpj from pub.{0} where Cnpj = @cnpj order by SortOrder;";
+        var feeder = new { cnpj = CdaExcerpt.FeederFund };
+        Assert.Equal([CdaExcerpt.MasterFund], await system.QueryAsync<string>(Largest.Replace("{0}", "vw_DeclaredHolding", StringComparison.Ordinal), feeder));
+        Assert.Equal(["09215250000113"], await system.QueryAsync<string>(Largest.Replace("{0}", "vw_LookThroughHolding", StringComparison.Ordinal), feeder));
+    }
+
+    [Fact]
+    public async Task Running_again_does_not_publish_again()
+    {
+        var system = await CreateAsync(CdaExcerpt.Ivvb11, CdaExcerpt.FeederFund);
+        await system.RunAsync("ingest");
+        var before = await system.QueryAsync<DateTime>("select PublishedAt from portfolio.Publication order by Cnpj;");
+
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.True(await system.RunAsync("reprocess"));
+
+        Assert.Equal(before, await system.QueryAsync<DateTime>("select PublishedAt from portfolio.Publication order by Cnpj;"));
+    }
+
+    [Fact]
+    public async Task What_a_master_hides_keeps_the_feeder_in_the_last_open_month()
+    {
+        var system = await CreateWithTwoMonthsAsync(CdaExcerpt.FeederFund);
+        system.Cvm.Publish(November, CdaExcerpt.Load()
+            .Replace("80340631.35", "30340631.35")
+            .AddLine("cda_fi_CONFID", "TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;DENOM_SOCIAL;DT_COMPTC;TP_APLIC;VL_VENDA_NEGOC;VL_AQUIS_NEGOC;VL_MERC_POS_FINAL;VL_CUSTO_POS_FINAL;DT_CONFID_APLIC")
+            .AddLine("cda_fi_CONFID", "CLASSES - FIF;20.485.420/0001-12;PSO OPT MASTER;2026-11-30;Ações;0.00;0.00;50000000.00;;2027-02-28")
+            .ToZip());
+
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Hidden 2026-10-31 2027-02-28"], await CoverageAsync(system));
+
+        // CVM remakes the month when the manager opens it.
+        system.Cvm.Publish(November, CdaExcerpt.Load().ToZip());
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Open 2026-11-30 "], await CoverageAsync(system));
+        Assert.Equal([("2026-10-31", 17), ("2026-11-30", 17)], await system.QueryAsync<(string, int)>(
+            "select convert(char(10), ReferenceDate, 23), count(*) from pub.vw_HoldingHistory group by ReferenceDate order by ReferenceDate;"));
+    }
+
+    [Fact]
+    public async Task A_portfolio_that_does_not_add_up_keeps_the_last_good_one_on_the_screen()
+    {
+        var system = await CreateWithTwoMonthsAsync(CdaExcerpt.Ivvb11);
+        system.Cvm.Publish(November, CdaExcerpt.Load().Replace("8272629586.85", "4000000000.00").ToZip());
+
+        Assert.True(await system.RunAsync("ingest"));
+
+        Assert.Equal(["Rejected 2026-10-31 "], await CoverageAsync(system));
+    }
+
+    [Fact]
+    public async Task Only_the_second_month_without_a_portfolio_counts_as_not_delivered()
+    {
+        var system = await CreateWithTwoMonthsAsync(CdaExcerpt.Bova11, CdaExcerpt.Ivvb11);
+        system.Cvm.Publish(November, CdaExcerpt.Load().RemoveFund(CdaExcerpt.Ivvb11).ToZip());
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Open 2026-11-30 ", "Open 2026-10-31 "], await CoverageAsync(system));
+
+        system.Clock.Now = system.Clock.Now.AddMonths(1);
+        system.Cvm.Publish("cda_fi_202612.zip", CdaExcerpt.Load().MoveTo(new DateOnly(2026, 12, 31)).RemoveFund(CdaExcerpt.Ivvb11).ToZip());
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Open 2026-12-31 ", "NotDelivered 2026-10-31 "], await CoverageAsync(system));
+    }
+
+    [Fact]
+    public async Task A_fund_that_is_not_in_the_files_is_not_found()
+    {
+        var system = await CreateAsync(CdaExcerpt.Bova11, "00000000000191");
+
+        Assert.True(await system.RunAsync("ingest"));
+
+        Assert.Equal(["NotFound  ", "Open 2026-11-30 "], await CoverageAsync(system));
+        Assert.Equal([CdaExcerpt.Bova11], await system.QueryAsync<string>("select Cnpj from pub.vw_CurrentPortfolio;"));
+    }
+
+    [Fact]
+    public async Task A_problem_with_the_companies_does_not_hold_the_portfolios_back()
+    {
+        var system = await CreateAsync(CdaExcerpt.Ivvb11);
+        Assert.True(await system.RunAsync("ingest"));
+
+        system.Cvm.Publish("fre_cia_aberta_2026.zip", "<!DOCTYPE html>"u8.ToArray());
+        system.Cvm.Publish(November, CdaExcerpt.Load().Replace("8272629586.85", "8272629586.95").ToZip());
+        Assert.False(await system.RunAsync("ingest"));
+
+        Assert.Equal([8272629586.95m], await system.QueryAsync<decimal>("select MarketValue from pub.vw_LookThroughHolding where SortOrder = 1;"));
+    }
+
+    [Fact]
+    public async Task A_stricter_limit_takes_the_portfolio_back()
+    {
+        var system = await CreateWithTwoMonthsAsync(CdaExcerpt.FeederFund);
+        system.Cvm.Publish(November, CdaExcerpt.Load()
+            .Replace("80340631.35", "63253635.27")
+            .AddLine("cda_fi_CONFID", "TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;DENOM_SOCIAL;DT_COMPTC;TP_APLIC;VL_VENDA_NEGOC;VL_AQUIS_NEGOC;VL_MERC_POS_FINAL;VL_CUSTO_POS_FINAL;DT_CONFID_APLIC")
+            .AddLine("cda_fi_CONFID", "CLASSES - FIF;20.485.420/0001-12;PSO OPT MASTER;2026-11-30;Ações;0.00;0.00;17086996.08;;2027-02-28")
+            .ToZip());
+        await system.RunAsync("ingest");
+        Assert.Equal(["Open 2026-11-30 "], await CoverageAsync(system));
+
+        system.Settings["PublishPortfolios:MaxUnavailable"] = "0.05";
+        Assert.True(await system.RunAsync("ingest"));
+
+        Assert.Equal(["Hidden 2026-10-31 2027-02-28"], await CoverageAsync(system));
+    }
+
+    private static Task<IReadOnlyList<string>> CoverageAsync(IngestionSystem system) => system.QueryAsync<string>(
+        "select concat(Status, ' ', CurrentReferenceDate, ' ', HiddenUntil) from pub.vw_Coverage order by Cnpj;");
+
+    private async Task<IngestionSystem> CreateWithTwoMonthsAsync(params string[] fundList)
+    {
+        var system = await CreateAsync(fundList);
+        system.Settings["DownloadSourceFiles:MonthsToKeepUpToDate"] = "2";
+        system.Cvm.Publish(October, CdaExcerpt.Load().MoveTo(new DateOnly(2026, 10, 31)).ToZip());
+        return system;
+    }
+
+    private async Task<IngestionSystem> CreateAsync(params string[] fundList)
+    {
+        var system = await IngestionSystem.CreateAsync(containers);
+        Assert.True(await system.RunAsync("migrate"));
+        system.PublishExcerpt();
+        foreach (var cnpj in fundList)
+        {
+            await system.AddFundAsync(cnpj);
+        }
+
+        return system;
+    }
+}

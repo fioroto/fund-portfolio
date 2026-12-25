@@ -1,0 +1,82 @@
+using FundPortfolio.Ingestion.Features.PublishPortfolios;
+using FundPortfolio.Ingestion.Shared;
+
+namespace FundPortfolio.Tests.Features.PublishPortfolios;
+
+public sealed class PublicationSelectorTests
+{
+    private static readonly DateOnly August = new(2026, 8, 31);
+    private static readonly DateOnly October = new(2026, 10, 31);
+    private static readonly DateOnly November = new(2026, 11, 30);
+
+    [Fact]
+    public void The_last_good_month_goes_on_the_screen_and_the_others_are_history()
+    {
+        var publications = Select(Candidate(1, August), Candidate(2, October), Candidate(3, November));
+
+        Assert.Equal([(August, 1, false), (October, 2, false), (November, 3, true)], publications);
+    }
+
+    [Fact]
+    public void A_month_that_the_manager_hides_leaves_the_previous_one_on_the_screen()
+    {
+        var publications = Select(Candidate(1, August), Candidate(2, October, unavailable: 20.000001m), Candidate(3, November, unavailable: 100));
+
+        Assert.Equal([(August, 1, true)], publications);
+    }
+
+    [Fact]
+    public void Up_to_the_limit_it_is_published()
+    {
+        Assert.Equal([(November, 1, true)], Select(Candidate(1, November, unavailable: 20)));
+    }
+
+    [Fact]
+    public void A_correction_takes_the_place_of_the_version_before_it()
+    {
+        Assert.Equal([(November, 2, true)], Select(Candidate(2, November, version: 2), Candidate(1, November, version: 1)));
+    }
+
+    [Fact]
+    public void A_correction_that_cannot_be_published_does_not()
+    {
+        Assert.Equal([(November, 1, true)], Select(Candidate(1, November, version: 1), Candidate(2, November, version: 2, unavailable: 60)));
+    }
+
+    [Fact]
+    public void The_same_version_is_replaced_when_a_fund_inside_it_changes()
+    {
+        Assert.Equal([(November, 8, true)], Select(Candidate(7, November), Candidate(8, November)));
+    }
+
+    [Fact]
+    public void Waits_for_the_names()
+    {
+        Assert.Equal([(October, 1, true)], Select(Candidate(1, October), Candidate(2, November) with { HasAllNames = false }));
+    }
+
+    [Fact]
+    public void Each_fund_has_its_own_month()
+    {
+        var publications = PublicationSelector.Select(
+            [Candidate(1, November), Candidate(2, August) with { Cnpj = Cnpj.Parse("10406511000161") }], new PublishPortfoliosOptions());
+
+        Assert.All(publications, publication => Assert.True(publication.IsCurrent));
+        Assert.Equal(2, publications.Count);
+    }
+
+    private static IEnumerable<(DateOnly, int, bool)> Select(params Candidate[] candidates) =>
+        PublicationSelector.Select(candidates, new PublishPortfoliosOptions())
+            .Select(publication => (publication.ReferenceDate, publication.LookThroughPortfolioId, publication.IsCurrent));
+
+    private static Candidate Candidate(int lookThroughPortfolioId, DateOnly referenceDate, int version = 1, decimal unavailable = 0) => new()
+    {
+        Cnpj = Cnpj.Parse("19909560000191"),
+        ReferenceDate = referenceDate,
+        PortfolioId = version,
+        Version = version,
+        LookThroughPortfolioId = lookThroughPortfolioId,
+        UnavailablePercentage = unavailable,
+        HasAllNames = true,
+    };
+}
