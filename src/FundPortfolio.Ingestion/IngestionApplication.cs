@@ -1,0 +1,66 @@
+using FundPortfolio.Ingestion.Features.MigrateDatabase;
+using FundPortfolio.Ingestion.Shared;
+using FundPortfolio.Ingestion.Shared.Execution;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
+namespace FundPortfolio.Ingestion;
+
+/// <summary>The composition of the program: the only place that knows every slice and their order.</summary>
+internal static class IngestionApplication
+{
+    /// <summary>The slices that each command runs, in order.</summary>
+    private static readonly Dictionary<string, Type[]> Commands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["migrate"] = [typeof(MigrateDatabaseHandler)],
+    };
+
+    public static string Usage => $"Usage: FundPortfolio.Ingestion {string.Join(" | ", Commands.Keys)}";
+
+    public static bool IsKnown(string? command) => command is not null && Commands.ContainsKey(command);
+
+    public static HostApplicationBuilder CreateBuilder(string[] args)
+    {
+        var builder = Host.CreateApplicationBuilder(args);
+        builder.Services
+            .AddShared(builder.Configuration)
+            .AddMigrateDatabase();
+        AddTelemetry(builder);
+        return builder;
+    }
+
+    /// <summary>Runs one command and returns whether every slice finished without problems.</summary>
+    public static async Task<bool> RunAsync(IHost host, string command)
+    {
+        // Starting the host validates the configuration and turns the telemetry on.
+        await host.StartAsync();
+        try
+        {
+            var stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+            var features = Commands[command].Select(feature => (IFeatureHandler)host.Services.GetRequiredService(feature));
+            return await host.Services.GetRequiredService<FeatureRunner>().RunAsync(features, stopping);
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
+    private static void AddTelemetry(HostApplicationBuilder builder)
+    {
+        if (string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+        {
+            return;
+        }
+
+        builder.Logging.AddOpenTelemetry(logging => logging.IncludeFormattedMessage = true);
+        builder.Services.AddOpenTelemetry()
+            .WithTracing(tracing => tracing.AddSource(IngestionTelemetry.Name).AddHttpClientInstrumentation().AddSqlClientInstrumentation())
+            .WithMetrics(metrics => metrics.AddMeter(IngestionTelemetry.Name).AddHttpClientInstrumentation())
+            .UseOtlpExporter();
+    }
+}
