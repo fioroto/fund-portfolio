@@ -145,7 +145,7 @@ internal sealed class LookThroughExpander
             _hiddenUntil,
             undetailed,
             Percentage(_unavailable),
-            PresentationSelector.Select(holdings, _options),
+            PresentationSelector.Select(holdings, _portfolio.IsEtf, _options),
             reachedMaxDepth,
             holdings);
     }

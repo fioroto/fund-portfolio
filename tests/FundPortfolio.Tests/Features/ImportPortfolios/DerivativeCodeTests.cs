@@ -12,6 +12,7 @@ public sealed class DerivativeCodeTests
     [InlineData("WDOFF27", "WDOF27")]
     [InlineData("Mini Dolar Futuro BMF - 04/01/2027", "WDOF27")]
     [InlineData("OURO FUTURO BMF - 04/01/2027", null)]
+    [InlineData("FUTURO IBRX50 - FUT BRI", null)]
     [InlineData("FUTURO", null)]
     [InlineData(null, null)]
     public void Every_spelling_of_a_future_leads_to_the_code_of_the_exchange(string? text, string? expected) =>

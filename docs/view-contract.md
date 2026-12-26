@@ -28,7 +28,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 |---|---|---|
 | `Holdings` | A lista de ativos explica o fundo | A lista, com a data |
 | `SingleAsset` | Um ativo só tem 90% ou mais do dinheiro. É o caso do IVVB11, que compra um ETF nos Estados Unidos | "Este ETF investe em iShares Core SP500", com o nome que está em `SortOrder = 1`. Alguns nomes não dizem nada ao cliente, como "CME Ind USD" no QBTC11: é o que a gestora escreveu, e a CVM não tem outro. Nesses, use a descrição do ETF no seu cadastro |
-| `Futures` | Há contratos futuros, e 80% ou mais do dinheiro está em Tesouro Selic, operação compromissada e caixa. É o caso do OURO11 | "Este ETF segue o índice com contratos futuros. O dinheiro abaixo é a garantia deles", e o nome dos futuros |
+| `Futures` | O ETF inteiro ou uma parte dele está em contratos futuros, que não têm peso na lista. O dinheiro fica em Tesouro Selic e operação compromissada, como garantia. O OURO11 é todo assim; o BITC11, uns 40% | "Este ETF usa contratos futuros, que não têm peso na lista. O Tesouro Selic e a operação compromissada são a garantia deles", e o nome dos futuros |
 
 ## `vw_CurrentPortfolio`
 

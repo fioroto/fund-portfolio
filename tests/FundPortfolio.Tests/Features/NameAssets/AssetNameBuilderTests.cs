@@ -254,6 +254,7 @@ public sealed class AssetNameBuilderTests
     [InlineData("DI", null, "Futuro DI", null)]
     [InlineData("82", "Futuro / Ibovespa - FUT IND", "Futuro de Ibovespa", null)]
     [InlineData(null, "Futuro / Ibovespa - FUT IND", "Futuro de Ibovespa", null)]
+    [InlineData(null, "Futuro IBRX50 - FUT BRI", "Futuro de IBrX-50", null)]
     [InlineData(null, null, "Futuro não identificado", null)]
     public void A_future_says_what_it_is_about_and_when_it_matures(string? code, string? text, string name, string? description)
     {

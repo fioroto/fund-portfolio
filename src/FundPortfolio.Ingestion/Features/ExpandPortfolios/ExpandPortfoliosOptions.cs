@@ -11,10 +11,15 @@ internal sealed class ExpandPortfoliosOptions
     public decimal MaxHidden { get; set; } = 0.20m;
 
     /// <summary>
-    /// With futures, and at least this fraction in treasury bonds, repos and cash, the fund is explained by the futures.
+    /// An ETF with futures and at least this fraction in floating rate bonds and repos follows part of its index with the
+    /// futures: the money is there to guarantee them. Below are the ETFs that only invest their spare cash, up to 4 %.
     /// </summary>
     [Range(0, 1)]
-    public decimal MinGuarantee { get; set; } = 0.80m;
+    public decimal MinEtfGuarantee { get; set; } = 0.15m;
+
+    /// <summary>The same for the other funds, which also buy these bonds for their return.</summary>
+    [Range(0, 1)]
+    public decimal MinFundGuarantee { get; set; } = 0.80m;
 
     /// <summary>With at least this fraction in one asset, the fund is explained by it.</summary>
     [Range(0, 1)]

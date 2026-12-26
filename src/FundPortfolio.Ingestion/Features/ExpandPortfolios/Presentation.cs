@@ -9,6 +9,6 @@ internal enum Presentation
     /// <summary>One asset, such as the foreign ETF that the fund buys to follow its index. The rest is small change.</summary>
     SingleAsset,
 
-    /// <summary>Futures, which have no weight. The list only has the money that guarantees them.</summary>
+    /// <summary>Futures, for all of the fund or for part of it. They have no weight, and the list shows the money that guarantees them.</summary>
     Futures,
 }

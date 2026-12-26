@@ -27,6 +27,7 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
         ["WDO"] = "dólar",
         ["IND"] = "Ibovespa",
         ["WIN"] = "Ibovespa",
+        ["BRI"] = "IBrX-50",
         ["ISP"] = "S&P 500",
         ["WSP"] = "S&P 500",
         ["T10"] = "Treasury de 10 anos",
@@ -193,7 +194,7 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
     private static partial Regex IndexInText();
 
     /// <summary>DI1F28, PETRPZ26: what is traded, the letter of the month and the year.</summary>
-    [GeneratedRegex("^(?<underlying>.+)(?<month>[FGHJKMNQUVXZ])(?<year>[0-9]{2})$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeoutInMilliseconds)]
+    [GeneratedRegex("^(?<underlying>.+)(?<month>[FGHJKMNQUVXZ])(?<year>[0-4][0-9])$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeoutInMilliseconds)]
     private static partial Regex ContractCode();
 
     /// <summary>"Futuro / Ibovespa - FUT IND".</summary>
