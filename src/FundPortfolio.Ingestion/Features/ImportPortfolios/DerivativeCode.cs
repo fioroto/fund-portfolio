@@ -58,8 +58,8 @@ internal static partial class DerivativeCode
     private static DateOnly? ParseDate(Match match) =>
         DateOnly.TryParseExact(match.Groups["date"].Value, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
-    /// <summary>The year stops at 49, because "IBRX50" is an index, and not something that matures in November 2050.</summary>
-    [GeneratedRegex(@"(?<![A-Z0-9])(?<underlying>[A-Z][A-Z0-9]{2,4}?)(FUT|F|/|-)?(?<month>[FGHJKMNQUVXZ][0-4]\d)(?![A-Z0-9])", Options, TimeoutInMilliseconds)]
+    /// <summary>"IBRX50" is an index, and not a contract that matures in November 2050. The year does not tell: DAPQ60 exists.</summary>
+    [GeneratedRegex(@"(?<![A-Z0-9])(?!IBRX50)(?<underlying>[A-Z][A-Z0-9]{2,4}?)(FUT|F|/|-)?(?<month>[FGHJKMNQUVXZ]\d{2})(?![A-Z0-9])", Options, TimeoutInMilliseconds)]
     private static partial Regex FutureWithCode();
 
     [GeneratedRegex(@"^(?<name>.+?)( FUTURO)?( BMF| BM&F)? - (?<date>\d{2}/\d{2}/\d{4})$", Options | RegexOptions.IgnoreCase, TimeoutInMilliseconds)]
