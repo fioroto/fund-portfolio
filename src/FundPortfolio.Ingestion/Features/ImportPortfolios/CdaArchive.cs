@@ -121,8 +121,8 @@ internal sealed class CdaArchive : IDisposable
             .Where(line => line is { Application: Application.FundQuota, IssuerCnpj: not null })
             .Select(line => (line.Fund, line.IssuerCnpj!.Value));
 
-    /// <summary>What managers hide. CVM leaves these files out when nothing is hidden any more.</summary>
-    public IEnumerable<CdaHiddenLine> ReadHiddenLines(IReadOnlySet<Cnpj> funds)
+    /// <summary>What managers hide, in every fund. CVM leaves these files out when nothing is hidden any more.</summary>
+    public IEnumerable<CdaHiddenLine> ReadHiddenLines()
     {
         foreach (var name in HiddenFiles)
         {
@@ -138,7 +138,7 @@ internal sealed class CdaArchive : IDisposable
             var dateColumn = reader.Column("DT_CONFID_APLIC");
             while (reader.Read())
             {
-                if (Cnpj.TryParse(reader.Text(fundColumn), out var fund) && funds.Contains(fund))
+                if (Cnpj.TryParse(reader.Text(fundColumn), out var fund))
                 {
                     yield return new CdaHiddenLine(
                         fund,

@@ -9,7 +9,7 @@ public sealed class PortfolioCheckerTests
     private static readonly DateOnly Month = new(2026, 11, 30);
     private static readonly ImportPortfoliosOptions Options = new();
 
-    private readonly SharePrices _prices = new();
+    private readonly SharePrices _prices = new(Options.MaxPriceDifference);
 
     [Fact]
     public void Own_and_lent_shares_are_one_holding_and_liabilities_subtract()
@@ -98,6 +98,59 @@ public sealed class PortfolioCheckerTests
         Assert.Equal(right.Holdings.Select(holding => holding.Weight), wrong.Holdings.Select(holding => holding.Weight));
     }
 
+    [Theory]
+    [InlineData(10, 49, false)]
+    [InlineData(10, 51, true)]
+    [InlineData(9, 100, false)]
+    public void The_portfolio_of_another_month_is_rejected(int funds, int percentage, bool isRejected)
+    {
+        // The manager delivered August with the prices of July: VALE3 at 76.28, when every other fund has it at 77.85.
+        foreach (var fund in Enumerable.Range(1, funds))
+        {
+            _prices.Observe(Share("VALE3", 77.85m * fund, quantity: fund));
+        }
+
+        var portfolio = Check(100 * 76.28m, Share("VALE3", percentage * 76.28m, quantity: percentage), Share("ITSA4", (100 - percentage) * 76.28m));
+
+        Assert.Equal(
+            isRejected ? "51.00 % of the net asset value is in shares whose price differs from the other funds." : null,
+            portfolio.RejectionReason);
+        Assert.Equal(isRejected, portfolio.Holdings.Count == 0);
+    }
+
+    [Theory]
+    [InlineData("NVDC34", "BDR não patrocinado")]
+    [InlineData("ONCO11", "Bônus de subscrição")]
+    public void Each_manager_makes_its_own_price_for_what_trades_little(string code, string securityType)
+    {
+        foreach (var fund in Enumerable.Range(1, 10))
+        {
+            _prices.Observe(Share(code, 20 * fund, quantity: fund, securityType));
+        }
+
+        var portfolio = Check(1000, Share(code, 1000, quantity: 40, securityType));
+
+        Assert.Null(portfolio.RejectionReason);
+        Assert.Null(portfolio.Holdings.Single().Quantity);
+    }
+
+    [Theory]
+    [InlineData(20, 10, false)]
+    [InlineData(20, 11, true)]
+    [InlineData(19, 19, false)]
+    public void When_most_portfolios_fail_it_is_the_file_that_changed(int portfolios, int failures, bool isRefused)
+    {
+        var month = new CdaMonth(
+            Month,
+            [.. Enumerable.Range(1, portfolios).Select(index => Declare(netAssetValue: index <= failures ? 1_000 : 100, Share("ITSA4", 100)))],
+            Assets: [],
+            _prices);
+
+        var error = Record.Exception(() => PortfolioChecker.CheckAll(month, Options));
+
+        Assert.Equal(isRefused ? "11 of the 20 portfolios do not add up." : null, error?.Message);
+    }
+
     [Fact]
     public void The_hash_changes_only_with_the_content()
     {
@@ -120,8 +173,8 @@ public sealed class PortfolioCheckerTests
     private static (string Key, HoldingKind Kind, decimal? Weight) Describe(Holding holding) =>
         (holding.AssetKey.Value, holding.Kind, holding.Weight);
 
-    private static Position Share(string ticker, decimal value, decimal? quantity = null) =>
-        Classify(new CdaLine { Fund = Fund, Application = Application.Share, SecurityType = "Ação ordinária", Code = ticker, MarketValue = value, Quantity = quantity ?? value });
+    private static Position Share(string ticker, decimal value, decimal? quantity = null, string securityType = "Ação ordinária") =>
+        Classify(new CdaLine { Fund = Fund, Application = Application.Share, SecurityType = securityType, Code = ticker, MarketValue = value, Quantity = quantity ?? value });
 
     private static Position Other(Application application, decimal value) =>
         Classify(new CdaLine { Fund = Fund, Application = application, Code = "WDOFF27", MarketValue = value });

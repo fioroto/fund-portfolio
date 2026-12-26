@@ -10,6 +10,8 @@ public sealed class CdaReaderTests
     private const string HiddenEtfHeader =
         "TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;DENOM_SOCIAL;DT_COMPTC;ID_DOC;TP_APLIC;VL_VENDA_NEGOC;VL_AQUIS_NEGOC;VL_MERC_POS_FINAL;VL_CUSTO_POS_FINAL;DT_CONFID_APLIC";
 
+    private static readonly ImportPortfoliosOptions Options = new();
+
     private static readonly FundList FundList = ListOf(
         CdaExcerpt.Bova11, CdaExcerpt.Ivvb11, CdaExcerpt.ShortTreasuryEtf, CdaExcerpt.DebentureEtf, CdaExcerpt.FeederFund);
 
@@ -53,12 +55,26 @@ public sealed class CdaReaderTests
     public void A_share_filed_as_other_adds_to_the_same_share_filed_properly()
     {
         // This ETF files its own BPAC11 as "Outras aplicações", and the lent one as a subscription receipt.
-        var month = CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202611", ListOf("06323688000127"));
+        var month = CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202611", ListOf("06323688000127"), Options);
 
         var positions = Assert.Single(month.Portfolios).Positions;
         Assert.Equal([AssetKey.Equity("BPAC11"), AssetKey.Equity("BPAC11")], positions.Select(position => position.Asset.Key));
         Assert.Equal(34_772_336.00m, positions.Sum(position => position.Value));
-        Assert.All(positions, position => Assert.True(month.SharePrices.Confirms(position, 0.005m)));
+        Assert.All(positions, position => Assert.True(month.SharePrices.Confirms(position)));
+    }
+
+    [Fact]
+    public void A_share_without_its_code_is_found_by_the_company_and_the_price()
+    {
+        // This ETF calls the unit of a bank a subscription receipt, and leaves the code out.
+        const string Etf = "CLASSES FIIM;34.606.480/0001-50;BB ETF IBOVESPA FUNDO DE ÍNDICE RESPONSABILIDADE LIMITADA;2026-11-30;1399654;2792264685.76";
+        const string Unit = "Outras aplicações;Recibo de subscrição;N;Para negociação;0.000000;0.00;40194.000000;2232022.03;1326685.000000;81126787.75;;;;BTGP BANCO UNIT;;PJ;30306294000145;BCO BTG PACTUAL SA;;;;;;;";
+        var month = CdaReader.Read(
+            new MemoryStream(CdaExcerpt.Load().AddLine("cda_fie", $"{Etf};{Unit}").ToZip()), "202611", ListOf("34606480000150"), Options);
+
+        var position = Assert.Single(Assert.Single(month.Portfolios).Positions);
+        Assert.Equal((AssetKey.Equity("BPAC11"), 81_126_787.75m), (position.Asset.Key, position.Value));
+        Assert.Contains(month.Assets, item => item.Asset.AssetKey == AssetKey.Equity("BPAC11"));
     }
 
     [Fact]
@@ -157,7 +173,8 @@ public sealed class CdaReaderTests
                 .AddLine("cda_fie_CONFID", $"{Etf};Valores a pagar;;;1365398;;2027-02-28")
                 .ToZip()),
             "202611",
-            ListOf("56176507000155"));
+            ListOf("56176507000155"),
+            Options);
 
         var portfolio = Assert.Single(month.Portfolios);
         Assert.Equal((true, 6_918_040_337m), (portfolio.Fund.IsEtf, portfolio.Fund.NetAssetValue));
@@ -177,7 +194,8 @@ public sealed class CdaReaderTests
                 .AddLine("cda_fie_CONFID", $"{Etf};Mercado Futuro - Posições vendidas;;;-741720;;2027-02-28")
                 .ToZip()),
             "202611",
-            ListOf("68800108000100"));
+            ListOf("68800108000100"),
+            Options);
 
         var portfolio = Assert.Single(month.Portfolios);
         Assert.Equal((108_145_224m, 100m), (portfolio.Fund.NetAssetValue, Check(month, portfolio).HiddenPercentage));
@@ -206,25 +224,51 @@ public sealed class CdaReaderTests
     }
 
     [Fact]
+    public void Refuses_a_group_of_positions_that_it_does_not_know()
+    {
+        // With another name, what the fund owes would enter the sum as if it were an asset.
+        var error = Assert.Throws<InvalidDataException>(() => Read(CdaExcerpt.Load().Replace(";Valores a pagar;", ";Contas a pagar;")));
+
+        Assert.Contains("Contas a pagar", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Refuses_a_zip_without_one_of_the_files() =>
         Assert.Throws<InvalidDataException>(() => Read(CdaExcerpt.Load().RemoveFile("cda_fi_BLC_4")));
 
     [Fact]
     public void Refuses_the_file_of_another_month() =>
-        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202610", FundList));
+        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(CdaExcerpt.Load().ToZip()), "202610", FundList, Options));
+
+    [Theory]
+    [InlineData("cda_fi_BLC_4", "Ações;Ação ordinária;N;Para negociação;;;;;100.000000;7785.00;;;VALE3;VALE        ON      NM;BRVALEACNOR0;;")]
+    [InlineData("cda_fi_CONFID", "Ações;0.00;0.00;7785.00;;2027-02-28")]
+    public void Refuses_positions_of_a_fund_of_the_list_that_has_no_net_asset_value(string file, string position)
+    {
+        // As if CVM had moved some of the funds to a file that nobody reads.
+        const string Header = "TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;DENOM_SOCIAL;DT_COMPTC;TP_APLIC;VL_VENDA_NEGOC;VL_AQUIS_NEGOC;VL_MERC_POS_FINAL;VL_CUSTO_POS_FINAL;DT_CONFID_APLIC";
+        var zip = CdaExcerpt.Load()
+            .AddLine("cda_fi_CONFID", Header)
+            .AddLine(file, $"CLASSES - FIF;11.222.333/0001-81;MOVED FUND;2026-11-30;{position}")
+            .ToZip();
+
+        var error = Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(zip), "202611", ListOf("11222333000181"), Options));
+        Assert.Contains("11222333000181", error.Message, StringComparison.Ordinal);
+        Assert.Single(CdaReader.Read(new MemoryStream(zip), "202611", ListOf(CdaExcerpt.Ivvb11), Options).Portfolios);
+    }
 
     [Fact]
     public void Refuses_what_is_not_a_zip()
     {
         var zip = CdaExcerpt.Load().ToZip();
 
-        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream("<!DOCTYPE html>"u8.ToArray()), "202611", FundList));
-        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(zip[..(zip.Length / 2)]), "202611", FundList));
+        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream("<!DOCTYPE html>"u8.ToArray()), "202611", FundList, Options));
+        Assert.Throws<InvalidDataException>(() => CdaReader.Read(new MemoryStream(zip[..(zip.Length / 2)]), "202611", FundList, Options));
     }
 
     private static FundList ListOf(params string[] numbers) => new(numbers.ToDictionary(Cnpj.Parse, string? (_) => null));
 
-    private static CdaMonth Read(CdaExcerpt excerpt) => CdaReader.Read(new MemoryStream(excerpt.ToZip()), "202611", FundList);
+    private static CdaMonth Read(CdaExcerpt excerpt) => CdaReader.Read(new MemoryStream(excerpt.ToZip()), "202611", FundList, Options);
 
     private static CheckedPortfolio Check(string cnpj)
     {

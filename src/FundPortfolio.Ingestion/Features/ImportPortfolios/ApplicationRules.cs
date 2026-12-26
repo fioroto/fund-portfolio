@@ -34,8 +34,12 @@ internal static class ApplicationRules
         ("Valores a pagar", Application.Payable),
         ("Outras operações passivas", Application.OtherLiability),
         ("Obriga", Application.OtherLiability),
+        ("Outras aplicações", Application.Other),
     ];
 
+    /// <exception cref="InvalidDataException">
+    /// The group is new. Without knowing if it adds or subtracts, a debt could enter the sum as an asset.
+    /// </exception>
     public static Application Parse(string text)
     {
         foreach (var (prefix, application) in Prefixes)
@@ -46,7 +50,7 @@ internal static class ApplicationRules
             }
         }
 
-        return Application.Other;
+        throw new InvalidDataException($"The group of positions '{text}' is not known.");
     }
 
     /// <summary>

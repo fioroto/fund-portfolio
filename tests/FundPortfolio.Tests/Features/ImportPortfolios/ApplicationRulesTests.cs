@@ -42,9 +42,14 @@ public sealed class ApplicationRulesTests
     [InlineData("Valores a receber", nameof(Application.Receivable))]
     [InlineData("Vendas a termo a receber", nameof(Application.Forward))]
     [InlineData("Obrigações de um tipo que ainda não existe", nameof(Application.OtherLiability))]
-    [InlineData("Um tipo que ainda não existe", nameof(Application.Other))]
     public void Recognises_every_group_of_positions(string text, string expected) =>
         Assert.Equal(expected, ApplicationRules.Parse(text).ToString());
+
+    [Theory]
+    [InlineData("Um tipo que ainda não existe")]
+    [InlineData("")]
+    public void Refuses_a_group_that_does_not_exist_yet(string text) =>
+        Assert.Throws<InvalidDataException>(() => ApplicationRules.Parse(text));
 
     [Theory]
     [InlineData(nameof(Application.Share), 10, 10)]

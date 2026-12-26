@@ -54,16 +54,14 @@ internal sealed partial class ImportPortfoliosHandler(
         SourceFile file, FundList fundList, string fundListHash, CancellationToken cancellationToken)
     {
         await using var content = await files.OpenAsync(file, cancellationToken);
-        var month = CdaReader.Read(content, file.Period, fundList);
-        var portfolios = month.Portfolios
-            .Select(portfolio => PortfolioChecker.Check(portfolio, month.SharePrices, options.Value))
-            .ToList();
+        var month = CdaReader.Read(content, file.Period, fundList, options.Value);
+        var portfolios = PortfolioChecker.CheckAll(month, options.Value);
         var rejected = portfolios.Count(portfolio => portfolio.RejectionReason is not null);
         var written = await store.SaveAsync(file, fundListHash, month, portfolios, cancellationToken);
         LogImported(logger, file.FileName, portfolios.Count, written, rejected);
         return new FeatureResult(portfolios.Count, written, rejected);
     }
 
-    [LoggerMessage(LogLevel.Information, "{FileName}: {Portfolios} portfolios, {Changed} new or changed, {Rejected} do not add up.")]
+    [LoggerMessage(LogLevel.Information, "{FileName}: {Portfolios} portfolios, {Changed} new or changed, {Rejected} rejected.")]
     private static partial void LogImported(ILogger logger, string fileName, int portfolios, int changed, int rejected);
 }

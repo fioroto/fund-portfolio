@@ -11,6 +11,7 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
 {
     private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
     private const int TimeoutInMilliseconds = 1000;
+    private const string Warrant = "Bônus de subscrição";
     private const string ForeignExchanges = "US|LN|UN|UW|UP|UQ|SW|GR|IM|CN|HK";
 
     private static readonly CultureInfo Brazil = CultureInfo.GetCultureInfo("pt-BR");
@@ -22,7 +23,10 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
             line.Application.IsShort() ? asset with { Key = asset.Key.ToShort() } : asset,
             line.Application,
             line.Application.Signed(line.MarketValue),
-            HasQuantity(asset.Type) && line.Quantity is not 0 ? line.Quantity : null);
+            HasQuantity(asset.Type) && line.Quantity is not 0 ? line.Quantity : null)
+        {
+            Issuer = line.SecurityType == Warrant ? null : line.IssuerCnpj,
+        };
     }
 
     private IdentifiedAsset Identify(CdaLine line) => line.Application switch
@@ -75,7 +79,7 @@ internal sealed partial class AssetClassifier(IReadOnlyDictionary<Cnpj, CdaFund>
         _ when securityType.StartsWith("BDR", StringComparison.Ordinal) => AssetType.Bdr,
         _ when securityType.StartsWith("Ação", StringComparison.Ordinal) => AssetType.Stock,
         "Certificado de depósito de ações" or "Recibo de depósito de ações" => AssetType.Unit,
-        "Recibo de subscrição" or "Bônus de subscrição" => AssetType.SubscriptionRight,
+        "Recibo de subscrição" or Warrant => AssetType.SubscriptionRight,
         "Fundos de Índice" => AssetType.Etf,
         "FI Imobiliário" or "Cotas de fundos" or "Fundo de Investimento e de Cotas" => AssetType.Fund,
         _ => null,

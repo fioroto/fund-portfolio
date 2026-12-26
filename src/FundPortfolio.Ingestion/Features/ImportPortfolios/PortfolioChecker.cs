@@ -7,10 +7,23 @@ namespace FundPortfolio.Ingestion.Features.ImportPortfolios;
 internal static class PortfolioChecker
 {
     private const int WeightDecimals = 6;
+    private const int MinPortfoliosToJudgeTheFile = 20;
 
     /// <summary>Ways of treating futures and swaps, from the simplest: when two close equally well, the first wins.</summary>
     private static readonly SumRule[] SumRules =
         [new(false, false), new(IncludesFutures: true, false), new(false, IncludesSwaps: true), new(IncludesFutures: true, IncludesSwaps: true)];
+
+    /// <exception cref="InvalidDataException">
+    /// Most portfolios fail. One in twenty always does, but when most of them do, it is the file that changed.
+    /// </exception>
+    public static IReadOnlyList<CheckedPortfolio> CheckAll(CdaMonth month, ImportPortfoliosOptions options)
+    {
+        var portfolios = month.Portfolios.Select(portfolio => Check(portfolio, month.SharePrices, options)).ToList();
+        var rejected = portfolios.Count(portfolio => portfolio.RejectionReason is not null);
+        return portfolios.Count >= MinPortfoliosToJudgeTheFile && rejected > portfolios.Count / 2
+            ? throw new InvalidDataException($"{rejected} of the {portfolios.Count} portfolios do not add up.")
+            : portfolios;
+    }
 
     public static CheckedPortfolio Check(DeclaredPortfolio declared, SharePrices prices, ImportPortfoliosOptions options)
     {
@@ -28,6 +41,13 @@ internal static class PortfolioChecker
         if (Math.Abs(difference) > options.MaxUndetailed)
         {
             var reason = string.Create(CultureInfo.InvariantCulture, $"The weights add up to {(difference + 1) * 100:F2} % of the net asset value.");
+            return Reject(reason, hidden, grossHidden, Percentage(-difference * netAssetValue));
+        }
+
+        var mispriced = declared.Positions.Where(prices.Refutes).Sum(position => Math.Abs(position.Value)) / netAssetValue;
+        if (mispriced > options.MaxMispriced)
+        {
+            var reason = string.Create(CultureInfo.InvariantCulture, $"{mispriced * 100:F2} % of the net asset value is in shares whose price differs from the other funds.");
             return Reject(reason, hidden, grossHidden, Percentage(-difference * netAssetValue));
         }
 
@@ -55,7 +75,7 @@ internal static class PortfolioChecker
         {
             var value = positions.Sum(position => position.Value);
             var quantityIsKnown = positions.TrueForAll(position =>
-                position.Quantity is not null && prices.Confirms(position, options.MaxPriceDifference));
+                position.Quantity is not null && prices.Confirms(position));
             return new Holding(
                 assetKey,
                 !isIncluded ? HoldingKind.Derivative : value < 0 ? HoldingKind.Liability : HoldingKind.Asset,
