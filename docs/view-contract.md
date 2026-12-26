@@ -99,7 +99,7 @@ Duas coisas mudam entre a carteira declarada e as outras duas views, além dos f
 |---|---|---|
 | `Open` | A carteira mais recente está publicada | |
 | `Hidden` | A gestora ocultou mais de 20% da carteira, ou um fundo de dentro fez isso | "Carteira de agosto. As mais novas estão ocultas pela gestora até 28/02/2027" |
-| `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio, ou mais da metade dele está em ações com preço diferente do que os outros fundos declaram no mesmo dia | "A última carteira entregue à CVM tem erro" |
+| `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio, mais da metade dele está em ações com preço diferente do que os outros fundos declaram no mesmo dia, ou o patrimônio é o do mês anterior até o centavo, sinal de que a gestora entregou de novo a carteira antiga | "A última carteira entregue à CVM tem erro" |
 | `NotDelivered` | O fundo não aparece nos dois últimos meses, ou não aparece no último e a carteira anterior passou de `DisplayUntil` | "A gestora ainda não entregou carteiras mais novas" |
 | `Outdated` | A carteira é do mês mais novo que temos e mesmo assim passou de `DisplayUntil`. Os arquivos pararam de chegar: o atraso é do nosso sistema ou da CVM, não da gestora | "Carteira em atualização" |
 | `NotFound` | O CNPJ não está em nenhum arquivo. Pode ser FII, que a CVM publica em outro lugar, o CNPJ do fundo no lugar do CNPJ da classe, ou um erro de digitação na lista | "Carteira não disponível" |

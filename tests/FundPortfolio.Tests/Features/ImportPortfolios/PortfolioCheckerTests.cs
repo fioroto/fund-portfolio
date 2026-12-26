@@ -64,6 +64,18 @@ public sealed class PortfolioCheckerTests
         Assert.Equal(reason is null, portfolio.Holdings.Count > 0);
     }
 
+    [Theory]
+    [InlineData(1000, "The net asset value is that of the last portfolio, to the cent.")]
+    [InlineData(999.99, null)]
+    [InlineData(0, null)]
+    public void The_last_portfolio_delivered_again_is_rejected(double lastNetAssetValue, string? reason)
+    {
+        var portfolio = PortfolioChecker.Check(Declare(1000, Share("VALE3", 1000)), _prices, (decimal)lastNetAssetValue, Options);
+
+        Assert.Equal(reason, portfolio.RejectionReason);
+        Assert.Equal(reason is null, portfolio.Holdings.Count > 0);
+    }
+
     [Fact]
     public void A_fund_without_net_asset_value_is_rejected() =>
         Assert.Equal("The net asset value is not positive.", Check(0, Share("VALE3", 10)).RejectionReason);
@@ -75,7 +87,7 @@ public sealed class PortfolioCheckerTests
         declared.HiddenLines.Add(new CdaHiddenLine(Fund, Application.Share, 350, new DateOnly(2027, 1, 31)));
         declared.HiddenLines.Add(new CdaHiddenLine(Fund, Application.WrittenOption, 50, new DateOnly(2027, 2, 28)));
 
-        var portfolio = PortfolioChecker.Check(declared, _prices, Options);
+        var portfolio = PortfolioChecker.Check(declared, _prices, lastNetAssetValue: 0, Options);
 
         Assert.Null(portfolio.RejectionReason);
         Assert.Equal((30m, 40m, 0m), (portfolio.HiddenPercentage, portfolio.GrossHiddenPercentage, portfolio.UndetailedPercentage));
@@ -146,9 +158,9 @@ public sealed class PortfolioCheckerTests
             Assets: [],
             _prices);
 
-        var error = Record.Exception(() => PortfolioChecker.CheckAll(month, Options));
+        var error = Record.Exception(() => PortfolioChecker.CheckAll(month, new Dictionary<Cnpj, decimal>(), Options));
 
-        Assert.Equal(isRefused ? "11 of the 20 portfolios do not add up." : null, error?.Message);
+        Assert.Equal(isRefused ? "11 of the 20 portfolios fail the checks." : null, error?.Message);
     }
 
     [Fact]
@@ -161,7 +173,7 @@ public sealed class PortfolioCheckerTests
     }
 
     private CheckedPortfolio Check(decimal netAssetValue, params Position[] positions) =>
-        PortfolioChecker.Check(Declare(netAssetValue, positions), _prices, Options);
+        PortfolioChecker.Check(Declare(netAssetValue, positions), _prices, lastNetAssetValue: 0, Options);
 
     private static DeclaredPortfolio Declare(decimal netAssetValue, params Position[] positions)
     {

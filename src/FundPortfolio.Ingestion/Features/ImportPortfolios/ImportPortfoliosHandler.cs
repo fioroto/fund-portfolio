@@ -55,7 +55,8 @@ internal sealed partial class ImportPortfoliosHandler(
     {
         await using var content = await files.OpenAsync(file, cancellationToken);
         var month = CdaReader.Read(content, file.Period, fundList, options.Value);
-        var portfolios = PortfolioChecker.CheckAll(month, options.Value);
+        var lastNetAssetValues = await store.ReadLastNetAssetValuesAsync(month.ReferenceDate, cancellationToken);
+        var portfolios = PortfolioChecker.CheckAll(month, lastNetAssetValues, options.Value);
         var rejected = portfolios.Count(portfolio => portfolio.RejectionReason is not null);
         var written = await store.SaveAsync(file, fundListHash, month, portfolios, cancellationToken);
         LogImported(logger, file.FileName, portfolios.Count, written, rejected);

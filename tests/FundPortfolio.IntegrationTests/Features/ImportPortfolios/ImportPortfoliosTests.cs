@@ -112,6 +112,22 @@ public sealed class ImportPortfoliosTests(Containers containers)
     }
 
     [Fact]
+    public async Task The_portfolio_of_october_delivered_again_as_november_is_rejected()
+    {
+        var system = await CreateAsync(CdaExcerpt.Ivvb11, CdaExcerpt.Bova11);
+        system.Settings["DownloadSourceFiles:MonthsToKeepUpToDate"] = "2";
+        system.Cvm.Publish("cda_fi_202610.zip", CdaExcerpt.Load().MoveTo(new DateOnly(2026, 10, 31)).ToZip());
+        system.Cvm.Publish(November, CdaExcerpt.Load().Replace("8283122873.20", "8283122873.19").ToZip());
+
+        Assert.True(await ImportAsync(system));
+
+        Assert.Equal(
+            [$"{CdaExcerpt.Bova11} 2026-10-31 ", $"{CdaExcerpt.Bova11} 2026-11-30 ", $"{CdaExcerpt.Ivvb11} 2026-10-31 ",
+                $"{CdaExcerpt.Ivvb11} 2026-11-30 The net asset value is that of the last portfolio, to the cent."],
+            await system.QueryAsync<string>("select concat(Cnpj, ' ', ReferenceDate, ' ', RejectionReason) from portfolio.Portfolio order by Cnpj, ReferenceDate;"));
+    }
+
+    [Fact]
     public async Task An_empty_list_is_a_problem_and_changes_nothing()
     {
         var system = await CreateAsync(CdaExcerpt.Ivvb11);

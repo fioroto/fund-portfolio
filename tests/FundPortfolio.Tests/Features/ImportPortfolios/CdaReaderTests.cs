@@ -277,5 +277,5 @@ public sealed class CdaReaderTests
     }
 
     private static CheckedPortfolio Check(CdaMonth month, DeclaredPortfolio portfolio) =>
-        PortfolioChecker.Check(portfolio, month.SharePrices, new ImportPortfoliosOptions());
+        PortfolioChecker.Check(portfolio, month.SharePrices, lastNetAssetValue: 0, new ImportPortfoliosOptions());
 }

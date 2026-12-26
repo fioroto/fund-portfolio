@@ -74,6 +74,7 @@ internal sealed class CdaExcerpt
         return this;
     }
 
+    /// <summary>The same assets in another month. The net asset values get other cents, because no fund repeats its own.</summary>
     public CdaExcerpt MoveTo(DateOnly month)
     {
         _month = month;
@@ -88,11 +89,29 @@ internal sealed class CdaExcerpt
             foreach (var (name, content) in _files)
             {
                 using var writer = new StreamWriter(zip.CreateEntry($"{name}_{_month:yyyyMM}.csv").Open(), Encoding.Latin1);
-                writer.Write(content.Replace(Date(OriginalMonth), Date(_month), StringComparison.Ordinal));
+                writer.Write(_month == OriginalMonth ? content : MoveToMonth(content));
             }
         }
 
         return stream.ToArray();
+    }
+
+    private string MoveToMonth(string content)
+    {
+        var cents = (((_month.Year - OriginalMonth.Year) * 12) + _month.Month - OriginalMonth.Month) * 0.01m;
+        var lines = content.Replace(Date(OriginalMonth), Date(_month), StringComparison.Ordinal).Split("\r\n");
+        var netAssetValue = Array.IndexOf(lines[0].Split(';'), "VL_PATRIM_LIQ");
+        for (var index = 1; netAssetValue >= 0 && index < lines.Length; index++)
+        {
+            var fields = lines[index].Split(';');
+            if (fields.Length > netAssetValue)
+            {
+                fields[netAssetValue] = (decimal.Parse(fields[netAssetValue], CultureInfo.InvariantCulture) + cents).ToString(CultureInfo.InvariantCulture);
+                lines[index] = string.Join(';', fields);
+            }
+        }
+
+        return string.Join("\r\n", lines);
 
         static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }

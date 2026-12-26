@@ -13,19 +13,26 @@ internal static class PortfolioChecker
     private static readonly SumRule[] SumRules =
         [new(false, false), new(IncludesFutures: true, false), new(false, IncludesSwaps: true), new(IncludesFutures: true, IncludesSwaps: true)];
 
+    /// <param name="month">What the file has.</param>
+    /// <param name="lastNetAssetValues">The net asset value of each fund in its last portfolio before this month.</param>
+    /// <param name="options">The limits.</param>
     /// <exception cref="InvalidDataException">
     /// Most portfolios fail. One in twenty always does, but when most of them do, it is the file that changed.
     /// </exception>
-    public static IReadOnlyList<CheckedPortfolio> CheckAll(CdaMonth month, ImportPortfoliosOptions options)
+    public static IReadOnlyList<CheckedPortfolio> CheckAll(
+        CdaMonth month, IReadOnlyDictionary<Cnpj, decimal> lastNetAssetValues, ImportPortfoliosOptions options)
     {
-        var portfolios = month.Portfolios.Select(portfolio => Check(portfolio, month.SharePrices, options)).ToList();
+        var portfolios = month.Portfolios
+            .Select(portfolio => Check(portfolio, month.SharePrices, lastNetAssetValues.GetValueOrDefault(portfolio.Fund.Cnpj), options))
+            .ToList();
         var rejected = portfolios.Count(portfolio => portfolio.RejectionReason is not null);
         return portfolios.Count >= MinPortfoliosToJudgeTheFile && rejected > portfolios.Count / 2
-            ? throw new InvalidDataException($"{rejected} of the {portfolios.Count} portfolios do not add up.")
+            ? throw new InvalidDataException($"{rejected} of the {portfolios.Count} portfolios fail the checks.")
             : portfolios;
     }
 
-    public static CheckedPortfolio Check(DeclaredPortfolio declared, SharePrices prices, ImportPortfoliosOptions options)
+    public static CheckedPortfolio Check(
+        DeclaredPortfolio declared, SharePrices prices, decimal lastNetAssetValue, ImportPortfoliosOptions options)
     {
         var netAssetValue = declared.Fund.NetAssetValue;
         if (netAssetValue <= 0)
@@ -38,17 +45,9 @@ internal static class PortfolioChecker
         var hidden = Percentage(hiddenLines.Sum(line => line.Application.Signed(line.MarketValue)));
         var grossHidden = Percentage(declared.HiddenLines.Sum(line => Math.Abs(line.MarketValue)));
         var difference = Total(declared, rule) / netAssetValue - 1;
-        if (Math.Abs(difference) > options.MaxUndetailed)
+        if (FindDefect(declared, prices, lastNetAssetValue, difference, options) is { } defect)
         {
-            var reason = string.Create(CultureInfo.InvariantCulture, $"The weights add up to {(difference + 1) * 100:F2} % of the net asset value.");
-            return Reject(reason, hidden, grossHidden, Percentage(-difference * netAssetValue));
-        }
-
-        var mispriced = declared.Positions.Where(prices.Refutes).Sum(position => Math.Abs(position.Value)) / netAssetValue;
-        if (mispriced > options.MaxMispriced)
-        {
-            var reason = string.Create(CultureInfo.InvariantCulture, $"{mispriced * 100:F2} % of the net asset value is in shares whose price differs from the other funds.");
-            return Reject(reason, hidden, grossHidden, Percentage(-difference * netAssetValue));
+            return Reject(defect, hidden, grossHidden, Percentage(-difference * netAssetValue));
         }
 
         var holdings = declared.Positions
@@ -83,6 +82,28 @@ internal static class PortfolioChecker
                 value,
                 isIncluded ? Percentage(value) : null);
         }
+    }
+
+    /// <summary>Why the portfolio cannot be published, or null.</summary>
+    private static string? FindDefect(
+        DeclaredPortfolio declared, SharePrices prices, decimal lastNetAssetValue, decimal difference, ImportPortfoliosOptions options)
+    {
+        var netAssetValue = declared.Fund.NetAssetValue;
+        if (netAssetValue == lastNetAssetValue)
+        {
+            // Fees alone change it every day: in 22,718 pairs of months, only what the manager forgot to update repeats it.
+            return "The net asset value is that of the last portfolio, to the cent.";
+        }
+
+        if (Math.Abs(difference) > options.MaxUndetailed)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"The weights add up to {(difference + 1) * 100:F2} % of the net asset value.");
+        }
+
+        var mispriced = declared.Positions.Where(prices.Refutes).Sum(position => Math.Abs(position.Value)) / netAssetValue;
+        return mispriced > options.MaxMispriced
+            ? string.Create(CultureInfo.InvariantCulture, $"{mispriced * 100:F2} % of the net asset value is in shares whose price differs from the other funds.")
+            : null;
     }
 
     /// <summary>

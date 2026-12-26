@@ -69,6 +69,24 @@ internal sealed class ImportPortfoliosStore(SqlConnectionFactory connections)
             .ToDictionary(row => row.Cnpj!.Value, row => row.Ticker));
     }
 
+    /// <summary>The net asset value of each fund in its last portfolio before a month, whether it was accepted or not.</summary>
+    public async Task<IReadOnlyDictionary<Cnpj, decimal>> ReadLastNetAssetValuesAsync(DateOnly referenceDate, CancellationToken cancellationToken)
+    {
+        const string Sql = """
+            select Cnpj, NetAssetValue
+            from (
+                select Cnpj, NetAssetValue, row_number() over (partition by Cnpj order by ReferenceDate desc, Version desc) as Recency
+                from portfolio.Portfolio
+                where ReferenceDate < @referenceDate
+            ) as version
+            where Recency = 1;
+            """;
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var portfolios = await connection.QueryAsync<LastPortfolio>(new CommandDefinition(
+            Sql, new { referenceDate }, cancellationToken: cancellationToken));
+        return portfolios.ToDictionary(portfolio => portfolio.Cnpj, portfolio => portfolio.NetAssetValue);
+    }
+
     /// <summary>
     /// Stores a month in a single transaction: a new version of each portfolio that changed, and what the funds say
     /// about the assets. Returns how many portfolios changed.
@@ -137,6 +155,8 @@ internal sealed class ImportPortfoliosStore(SqlConnectionFactory connections)
     }
 
     private static string? Truncate(string? text, int maxLength) => text is null || text.Length <= maxLength ? text : text[..maxLength];
+
+    private sealed record LastPortfolio(Cnpj Cnpj, decimal NetAssetValue);
 
     private sealed record LatestVersion(Cnpj Cnpj, int Version, string ContentHash);
 
