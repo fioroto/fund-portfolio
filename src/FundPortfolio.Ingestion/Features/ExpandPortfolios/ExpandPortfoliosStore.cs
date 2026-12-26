@@ -36,10 +36,7 @@ internal sealed class ExpandPortfoliosStore(SqlConnectionFactory connections)
         return months.AsList();
     }
 
-    /// <summary>
-    /// Takes the last valid version of each fund: a correction that does not add up does not replace the portfolio
-    /// that did.
-    /// </summary>
+    /// <summary>Takes the newest version of each fund, and leaves out the fund whose newest version was rejected.</summary>
     public async Task<StoredMonth> ReadAsync(DateOnly referenceDate, CancellationToken cancellationToken)
     {
         const string Sql = """
@@ -48,9 +45,9 @@ internal sealed class ExpandPortfoliosStore(SqlConnectionFactory connections)
             from (
                 select *, row_number() over (partition by Cnpj order by Version desc) as Recency
                 from portfolio.Portfolio
-                where ReferenceDate = @referenceDate and Status = 'Valid'
+                where ReferenceDate = @referenceDate
             ) as version
-            where Recency = 1;
+            where Recency = 1 and Status = 'Valid';
 
             select PortfolioId, AssetKey, HoldingKind, Quantity, MarketValue
             from portfolio.Holding

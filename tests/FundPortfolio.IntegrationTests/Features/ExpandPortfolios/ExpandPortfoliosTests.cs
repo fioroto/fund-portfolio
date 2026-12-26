@@ -66,7 +66,7 @@ public sealed class ExpandPortfoliosTests(Containers containers)
     }
 
     [Fact]
-    public async Task A_master_that_stops_adding_up_is_opened_with_its_last_good_version()
+    public async Task A_master_that_stops_adding_up_is_no_longer_opened()
     {
         var system = await CreateAsync();
         await ExpandAsync(system);
@@ -76,7 +76,8 @@ public sealed class ExpandPortfoliosTests(Containers containers)
 
         Assert.Equal(["1 Valid", "2 Rejected"], await system.QueryAsync<string>(
             "select concat(Version, ' ', Status) from portfolio.Portfolio where Cnpj = @cnpj order by Version;", new { cnpj = CdaExcerpt.MasterFund }));
-        Assert.Equal([1], await system.QueryAsync<int>("select count(*) from portfolio.LookThroughPortfolio;"));
+        Assert.Equal([$"FUND|{CdaExcerpt.MasterFund}"], await system.QueryAsync<string>(
+            "select top (1) AssetKey from portfolio.LookThroughHolding order by LookThroughPortfolioId desc, SortOrder;"));
     }
 
     [Fact]

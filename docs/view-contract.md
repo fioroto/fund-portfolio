@@ -15,6 +15,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 ## O que a tela precisa respeitar
 
 - **Mostre a data.** `ReferenceDate` é o fim do mês da carteira, nunca a carteira de hoje. `PublishedAt` é a hora em que o sistema publicou, em UTC, e não serve para isso.
+- **Aceite que a data volte.** Se a gestora oculta uma carteira já publicada, ou a troca por outra com erro, as views voltam ao último mês bom.
 - **Use `Presentation`.** Em alguns ETFs a lista de ativos não explica o produto, e mostrá-la sozinha engana. A tabela abaixo diz o que escrever em cada caso.
 - **Não guarde a carteira por conta própria.** Ela sai das views sozinha depois de `DisplayUntil`. Se a API usa cache, ele não pode passar dessa data.
 - **Cite a fonte e a licença**, como a licença exige: "Fonte: Portal Dados Abertos da CVM, sob licença ODbL".

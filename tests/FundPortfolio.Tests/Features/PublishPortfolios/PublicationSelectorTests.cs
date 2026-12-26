@@ -39,9 +39,28 @@ public sealed class PublicationSelectorTests
     }
 
     [Fact]
-    public void A_correction_that_cannot_be_published_does_not()
+    public void What_the_manager_hides_after_showing_it_leaves_the_screen()
     {
-        Assert.Equal([(November, 1, true)], Select(Candidate(1, November, version: 1), Candidate(2, November, version: 2, unavailable: 60)));
+        var publications = Select(Candidate(1, October), Candidate(2, November, version: 1), Candidate(3, November, version: 2, unavailable: 60));
+
+        Assert.Equal([(October, 1, true)], publications);
+    }
+
+    [Fact]
+    public void A_month_leaves_the_screen_when_its_newest_version_is_rejected()
+    {
+        var publications = Select(Candidate(1, October), Candidate(2, November, version: 1), Candidate(null, November, version: 2, unavailable: 100));
+
+        Assert.Equal([(October, 1, true)], publications);
+        Assert.Equal([(November, 3, true)], Select(Candidate(null, November, version: 1, unavailable: 100), Candidate(3, November, version: 2)));
+    }
+
+    [Fact]
+    public void A_rejected_portfolio_is_never_published_whatever_the_limit()
+    {
+        var rejected = Candidate(null, November, unavailable: 100);
+
+        Assert.Empty(PublicationSelector.Select([rejected], new PublishPortfoliosOptions { MaxUnavailable = 1 }));
     }
 
     [Fact]
@@ -54,6 +73,7 @@ public sealed class PublicationSelectorTests
     public void Waits_for_the_names()
     {
         Assert.Equal([(October, 1, true)], Select(Candidate(1, October), Candidate(2, November) with { HasAllNames = false }));
+        Assert.Equal([(November, 1, true)], Select(Candidate(1, November), Candidate(2, November, version: 2) with { HasAllNames = false }));
     }
 
     [Fact]
@@ -84,7 +104,7 @@ public sealed class PublicationSelectorTests
         PublicationSelector.Select(candidates, new PublishPortfoliosOptions())
             .Select(publication => (publication.ReferenceDate, publication.LookThroughPortfolioId, publication.IsCurrent));
 
-    private static Candidate Candidate(int lookThroughPortfolioId, DateOnly referenceDate, int version = 1, decimal unavailable = 0) => new()
+    private static Candidate Candidate(int? lookThroughPortfolioId, DateOnly referenceDate, int version = 1, decimal unavailable = 0) => new()
     {
         Cnpj = Cnpj.Parse("19909560000191"),
         IsEtf = true,

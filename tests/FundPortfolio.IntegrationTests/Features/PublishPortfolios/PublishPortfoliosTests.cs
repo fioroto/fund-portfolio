@@ -95,6 +95,20 @@ public sealed class PublishPortfoliosTests(Containers containers)
     }
 
     [Fact]
+    public async Task A_portfolio_leaves_the_screen_when_the_manager_replaces_it_by_one_that_does_not_add_up()
+    {
+        var system = await CreateWithTwoMonthsAsync(CdaExcerpt.Ivvb11);
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Open 2026-11-30 "], await CoverageAsync(system));
+
+        system.Cvm.Publish(November, CdaExcerpt.Load().Replace("8272629586.85", "4000000000.00").ToZip());
+        Assert.True(await system.RunAsync("ingest"));
+
+        Assert.Equal(["Rejected 2026-10-31 "], await CoverageAsync(system));
+        Assert.Equal(["2026-10-31"], await system.QueryAsync<string>("select distinct convert(char(10), ReferenceDate, 23) from pub.vw_HoldingHistory;"));
+    }
+
+    [Fact]
     public async Task Only_the_second_month_without_a_portfolio_counts_as_not_delivered()
     {
         var system = await CreateWithTwoMonthsAsync(CdaExcerpt.Bova11, CdaExcerpt.Ivvb11);

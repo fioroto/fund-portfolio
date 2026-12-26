@@ -14,14 +14,18 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
         .Column("IsCurrent", publication => publication.IsCurrent)
         .Column("DisplayUntil", publication => publication.DisplayUntil);
 
+    /// <summary>
+    /// Every version with the funds inside it opened, and every rejected one. What was accepted and still waits to be
+    /// opened, or for the names, does not count yet.
+    /// </summary>
     public async Task<IReadOnlyList<Candidate>> ReadCandidatesAsync(CancellationToken cancellationToken)
     {
         const string Sql = """
             select portfolio.Cnpj, portfolio.IsEtf, portfolio.ReferenceDate, portfolio.Version, portfolio.PortfolioId,
-                lookThrough.LookThroughPortfolioId, lookThrough.UnavailablePercentage,
+                lookThrough.LookThroughPortfolioId, coalesce(lookThrough.UnavailablePercentage, 100) as UnavailablePercentage,
                 cast(iif(nameless.LookThroughPortfolioId is null and namelessDeclared.PortfolioId is null, 1, 0) as bit) as HasAllNames
-            from portfolio.LookThroughPortfolio as lookThrough
-            join portfolio.Portfolio as portfolio on portfolio.PortfolioId = lookThrough.PortfolioId
+            from portfolio.Portfolio as portfolio
+            left join portfolio.LookThroughPortfolio as lookThrough on lookThrough.PortfolioId = portfolio.PortfolioId
             left join (
                 select distinct holding.LookThroughPortfolioId
                 from portfolio.LookThroughHolding as holding
@@ -32,7 +36,8 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
                 from portfolio.Holding as holding
                 where not exists (select 1 from portfolio.Asset as asset where asset.AssetKey = holding.AssetKey)
             ) as namelessDeclared on namelessDeclared.PortfolioId = lookThrough.PortfolioId
-            where portfolio.Status = 'Valid';
+            where lookThrough.LookThroughPortfolioId is not null
+                or (portfolio.Status = 'Rejected' and portfolio.Cnpj in (select Cnpj from ingestion.vw_FundList));
             """;
         await using var connection = await connections.OpenAsync(cancellationToken);
         return (await connection.QueryAsync<Candidate>(new CommandDefinition(Sql, cancellationToken: cancellationToken))).AsList();
@@ -52,7 +57,7 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
             set nocount on;
             declare @changed int;
 
-            -- Versions are never deleted, so a month only leaves when the configuration becomes stricter.
+            -- A month leaves when its newest version is hidden or rejected, or when the configuration becomes stricter.
             delete target
             from portfolio.Publication as target
             where not exists (

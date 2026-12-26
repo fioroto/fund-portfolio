@@ -1,20 +1,21 @@
 namespace FundPortfolio.Ingestion.Features.PublishPortfolios;
 
 /// <summary>
-/// Chooses the last good version of each month, and the last good month of each fund. A version that cannot be
-/// published does not take the place of the one before it.
+/// Chooses the last good month of each fund. The newest version of a month decides for it: what the manager hid or
+/// broke after a good delivery is no longer at CVM, and has to leave the screen.
 /// </summary>
 internal static class PublicationSelector
 {
     public static IReadOnlyList<Publication> Select(IEnumerable<Candidate> candidates, PublishPortfoliosOptions options)
     {
-        var lastGoodVersions = candidates
-            .Where(candidate => candidate.HasAllNames && candidate.UnavailablePercentage <= options.MaxUnavailable * 100)
+        var goodMonths = candidates
+            .Where(candidate => candidate.HasAllNames)
             .GroupBy(candidate => (candidate.Cnpj, candidate.ReferenceDate))
-            .Select(month => month.MaxBy(candidate => (candidate.Version, candidate.LookThroughPortfolioId))!);
+            .Select(month => month.MaxBy(candidate => (candidate.Version, candidate.LookThroughPortfolioId))!)
+            .Where(version => version.LookThroughPortfolioId is not null && version.UnavailablePercentage <= options.MaxUnavailable * 100);
         return
         [
-            .. from version in lastGoodVersions
+            .. from version in goodMonths
                group version by version.Cnpj into fund
                let currentMonth = fund.Max(version => version.ReferenceDate)
                from version in fund
@@ -23,7 +24,7 @@ internal static class PublicationSelector
                    Cnpj = version.Cnpj,
                    ReferenceDate = version.ReferenceDate,
                    PortfolioId = version.PortfolioId,
-                   LookThroughPortfolioId = version.LookThroughPortfolioId,
+                   LookThroughPortfolioId = version.LookThroughPortfolioId!.Value,
                    IsCurrent = version.ReferenceDate == currentMonth,
                    DisplayUntil = EndOfMonth(version.ReferenceDate.AddMonths(version.IsEtf ? options.MaxEtfAgeInMonths : options.MaxFundAgeInMonths)),
                },

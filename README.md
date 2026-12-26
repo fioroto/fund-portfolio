@@ -28,6 +28,7 @@ A sétima, `MigrateDatabase`, cria as tabelas e views e só roda na instalação
 - **Uma fatia não chama outra:** lê as tabelas que as anteriores gravaram. Se uma falha, as seguintes rodam com o que já está no banco, e o programa termina com erro.
 - **Rodar de novo não muda nada.** Cada execução compara o que a CVM tem com o que já foi gravado. Se um dia falhar, o seguinte recupera. Um fundo novo na lista ganha os últimos 12 meses.
 - **Carteira que não soma, está oculta, tem os preços de outro mês ou repete a do mês anterior não é publicada.** A API segue com a última boa, e `pub.vw_Coverage` diz o motivo. Repetida é a que tem o mesmo patrimônio da anterior, até o centavo.
+- **A tela só mostra o que a CVM ainda tem.** Se a gestora oculta uma carteira já publicada, ou a troca por outra que não soma, ela sai da tela e volta o último mês bom. Depois de corrigir uma regra, `reprocess` faz o mesmo com o que a regra nova recusa.
 - **Carteira velha sai da tela sozinha.** A de um ETF fica até o fim do segundo mês depois do dela. As views conferem a data, então ela sai mesmo que o programa pare de rodar.
 - **Mudança de formato não passa calada.** O programa recusa o arquivo inteiro e termina com erro se faltar uma coluna, se aparecer um tipo de aplicação que ele não conhece, se um fundo da lista tiver posições e não tiver patrimônio, ou se a maioria das carteiras não fechar. A API segue com o que já tem.
 

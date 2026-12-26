@@ -13,11 +13,11 @@ internal sealed record Candidate
 
     public required int PortfolioId { get; init; }
 
-    /// <summary>Grows when the manager corrects the portfolio.</summary>
+    /// <summary>Grows when the manager corrects the portfolio, or when a new rule reads it in another way.</summary>
     public required int Version { get; init; }
 
-    /// <summary>Grows when something changes in the funds inside the portfolio.</summary>
-    public required int LookThroughPortfolioId { get; init; }
+    /// <summary>Grows when something changes in the funds inside the portfolio. Null when the portfolio was rejected.</summary>
+    public required int? LookThroughPortfolioId { get; init; }
 
     /// <summary>What the investor cannot see, from 0 to 100.</summary>
     public required decimal UnavailablePercentage { get; init; }
