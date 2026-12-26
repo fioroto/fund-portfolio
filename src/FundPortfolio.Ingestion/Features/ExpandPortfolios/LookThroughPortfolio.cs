@@ -10,6 +10,7 @@ namespace FundPortfolio.Ingestion.Features.ExpandPortfolios;
 /// <param name="UnavailablePercentage">
 /// What the investor cannot see this month: hidden here or in any fund inside, or in a fund that is late.
 /// </param>
+/// <param name="Presentation">What explains the fund to the investor.</param>
 /// <param name="ReachedMaxDepth">Whether a fund that could be opened stayed as a quota because it was too deep.</param>
 /// <param name="Holdings">In the order of the screen.</param>
 internal sealed record LookThroughPortfolio(
@@ -18,13 +19,14 @@ internal sealed record LookThroughPortfolio(
     DateOnly? HiddenUntil,
     decimal UndetailedPercentage,
     decimal UnavailablePercentage,
+    Presentation Presentation,
     bool ReachedMaxDepth,
     IReadOnlyList<LookThroughHolding> Holdings)
 {
     /// <summary>Changes only when something that would be stored changes.</summary>
     public string ComputeContentHash()
     {
-        var hash = new ContentHash().AddLine(HiddenPercentage, HiddenUntil, UndetailedPercentage, UnavailablePercentage);
+        var hash = new ContentHash().AddLine(HiddenPercentage, HiddenUntil, UndetailedPercentage, UnavailablePercentage, Presentation);
         foreach (var holding in Holdings)
         {
             hash.AddLine(holding.AssetKey, holding.Kind, holding.Quantity, holding.MarketValue, holding.Weight);

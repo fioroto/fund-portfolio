@@ -1,3 +1,4 @@
+using System.Globalization;
 using FundPortfolio.Ingestion.Features.PublishPortfolios;
 using FundPortfolio.Ingestion.Shared;
 
@@ -65,6 +66,20 @@ public sealed class PublicationSelectorTests
         Assert.Equal(2, publications.Count);
     }
 
+    [Theory]
+    [InlineData(true, "2026-11-30", "2027-01-31")]
+    [InlineData(true, "2026-12-31", "2027-02-28")]
+    [InlineData(false, "2026-06-30", "2027-02-28")]
+    [InlineData(false, "2026-11-30", "2027-07-31")]
+    public void An_etf_leaves_the_screen_sooner_than_a_fund_that_may_hide_for_180_days(bool isEtf, string referenceDate, string displayUntil)
+    {
+        var candidate = Candidate(1, DateOnly.Parse(referenceDate, CultureInfo.InvariantCulture)) with { IsEtf = isEtf };
+
+        var publication = Assert.Single(PublicationSelector.Select([candidate], new PublishPortfoliosOptions()));
+
+        Assert.Equal(DateOnly.Parse(displayUntil, CultureInfo.InvariantCulture), publication.DisplayUntil);
+    }
+
     private static IEnumerable<(DateOnly, int, bool)> Select(params Candidate[] candidates) =>
         PublicationSelector.Select(candidates, new PublishPortfoliosOptions())
             .Select(publication => (publication.ReferenceDate, publication.LookThroughPortfolioId, publication.IsCurrent));
@@ -72,6 +87,7 @@ public sealed class PublicationSelectorTests
     private static Candidate Candidate(int lookThroughPortfolioId, DateOnly referenceDate, int version = 1, decimal unavailable = 0) => new()
     {
         Cnpj = Cnpj.Parse("19909560000191"),
+        IsEtf = true,
         ReferenceDate = referenceDate,
         PortfolioId = version,
         Version = version,

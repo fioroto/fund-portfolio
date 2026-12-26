@@ -1,3 +1,12 @@
+-- What each fund may show today. An old portfolio leaves by itself, even if the program stops running. The day changes
+-- at midnight UTC. Only the views below read it.
+create or alter view portfolio.vw_CurrentPublication
+as
+select Cnpj, ReferenceDate, PortfolioId, LookThroughPortfolioId, DisplayUntil, PublishedAt
+from portfolio.Publication
+where IsCurrent = 1 and DisplayUntil >= cast(getutcdate() as date);
+go
+
 -- Contract with the API, described in docs/view-contract.md.
 create or alter view pub.vw_CurrentPortfolio
 as
@@ -10,9 +19,11 @@ select
     lookThrough.HiddenPercentage,
     lookThrough.UndetailedPercentage,
     lookThrough.HoldingCount as AssetCount,
-    publication.PublishedAt
+    publication.PublishedAt,
+    lookThrough.Presentation,
+    publication.DisplayUntil
 from ingestion.vw_FundList as fund
-join portfolio.Publication as publication on publication.Cnpj = fund.Cnpj and publication.IsCurrent = 1
+join portfolio.vw_CurrentPublication as publication on publication.Cnpj = fund.Cnpj
 join portfolio.Portfolio as portfolio on portfolio.PortfolioId = publication.PortfolioId
 join portfolio.LookThroughPortfolio as lookThrough on lookThrough.LookThroughPortfolioId = publication.LookThroughPortfolioId;
 go
@@ -66,7 +77,7 @@ select
     holding.Weight,
     holding.HoldingKind
 from ingestion.vw_FundList as fund
-join portfolio.Publication as publication on publication.Cnpj = fund.Cnpj and publication.IsCurrent = 1
+join portfolio.vw_CurrentPublication as publication on publication.Cnpj = fund.Cnpj
 join portfolio.LookThroughHolding as holding on holding.LookThroughPortfolioId = publication.LookThroughPortfolioId
 join portfolio.Asset as asset on asset.AssetKey = holding.AssetKey;
 go
@@ -93,7 +104,7 @@ select
     holding.Weight,
     holding.HoldingKind
 from ingestion.vw_FundList as fund
-join portfolio.Publication as publication on publication.Cnpj = fund.Cnpj and publication.IsCurrent = 1
+join portfolio.vw_CurrentPublication as publication on publication.Cnpj = fund.Cnpj
 join portfolio.Holding as holding on holding.PortfolioId = publication.PortfolioId
 join portfolio.Asset as asset on asset.AssetKey = holding.AssetKey;
 go
@@ -108,6 +119,10 @@ select
         when delivery.ReferenceDate is null then iif(anyMonth.Cnpj is null, 'NotFound', 'NotDelivered')
         -- Managers deliver during the month that follows, so only the second month without a portfolio counts.
         when delivery.ReferenceDate < eomonth(newest.ReferenceDate, -1) then 'NotDelivered'
+        -- The last portfolio is open, and too old for the screen. If other funds have a newer month, the manager is late.
+        -- If none has, the files stopped coming.
+        when delivery.Status = 'Open' and currentPublication.Cnpj is null
+            then iif(delivery.ReferenceDate < newest.ReferenceDate, 'NotDelivered', 'Outdated')
         else delivery.Status
     end as Status,
     currentPublication.ReferenceDate as CurrentReferenceDate,
@@ -147,6 +162,5 @@ outer apply (
     where month.Recency = 1 and month.Status is not null
     order by month.ReferenceDate desc
 ) as delivery
-left join portfolio.Publication as currentPublication
-    on currentPublication.Cnpj = fund.Cnpj and currentPublication.IsCurrent = 1;
+left join portfolio.vw_CurrentPublication as currentPublication on currentPublication.Cnpj = fund.Cnpj;
 go

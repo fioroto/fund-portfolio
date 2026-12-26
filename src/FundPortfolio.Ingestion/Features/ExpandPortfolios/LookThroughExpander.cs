@@ -5,6 +5,7 @@ namespace FundPortfolio.Ingestion.Features.ExpandPortfolios;
 /// <summary>
 /// Replaces each quota by the assets of its fund, in proportion to how much of the fund the portfolio owns. An ETF
 /// stays as a quota, and so does a fund without a good portfolio in the month or that hides too much.
+/// What is only money on its way in or out becomes a single line of cash.
 /// </summary>
 internal sealed class LookThroughExpander
 {
@@ -74,9 +75,25 @@ internal sealed class LookThroughExpander
 
     private void Keep(StoredHolding holding, decimal value, bool isDirect)
     {
-        var key = (holding.AssetKey, holding.HoldingKind == HoldingKind.Derivative);
         var quantity = isDirect ? holding.Quantity : null;
-        _lines[key] = _lines.TryGetValue(key, out var line) ? (line.Value + value, line.Quantity + quantity) : (value, quantity);
+        if (holding.HoldingKind == HoldingKind.Derivative)
+        {
+            Add(holding.AssetKey, isDerivative: true, value, quantity);
+        }
+        else if (holding.AssetKey.IsFuture)
+        {
+            // What enters the sum is the adjustment of the day, paid in cash on the next one. Its weight would pass for
+            // the size of the position. A future without quantity was closed during the month.
+            Add(AssetKey.NetCash, isDerivative: false, value, quantity: null);
+            if (holding.Quantity is not null)
+            {
+                Add(holding.AssetKey, isDerivative: true, value: 0, quantity);
+            }
+        }
+        else
+        {
+            Add(IsCash(holding.AssetKey) ? AssetKey.NetCash : holding.AssetKey, isDerivative: false, value, quantity);
+        }
 
         if (FindFund(holding.HeldFund) is { IsEtf: false } hiddenFund)
         {
@@ -86,6 +103,19 @@ internal sealed class LookThroughExpander
         {
             AddUnavailable(value, hiddenUntil: null);
         }
+    }
+
+    /// <summary>
+    /// A fund that sold shares and bought others has yet to receive for the first and to pay for the second. Apart, the
+    /// two lines may pass 50 % of a portfolio that has 1 % in cash.
+    /// </summary>
+    private static bool IsCash(AssetKey asset) =>
+        asset == AssetKey.Cash || asset == AssetKey.Receivable || asset == AssetKey.Payable || asset == AssetKey.OtherLiability;
+
+    private void Add(AssetKey asset, bool isDerivative, decimal value, decimal? quantity)
+    {
+        var key = (asset, isDerivative);
+        _lines[key] = _lines.TryGetValue(key, out var line) ? (line.Value + value, line.Quantity + quantity) : (value, quantity);
     }
 
     private void AddUnavailable(decimal value, DateOnly? hiddenUntil)
@@ -101,7 +131,7 @@ internal sealed class LookThroughExpander
     {
         var holdings = _lines
             .Select(line => ToHolding(line.Key.Key, line.Key.IsDerivative, line.Value.Value, line.Value.Quantity))
-            .Where(holding => holding.MarketValue != 0)
+            .Where(holding => holding.MarketValue != 0 || holding.Kind == HoldingKind.Derivative)
             .OrderBy(holding => holding.Kind)
             .ThenByDescending(holding => Math.Abs(holding.MarketValue))
             .ThenBy(holding => holding.AssetKey.Value, StringComparer.Ordinal)
@@ -110,7 +140,14 @@ internal sealed class LookThroughExpander
         var undetailed = 100 - holdings.Sum(holding => holding.Weight ?? 0) - hidden;
         var reachedMaxDepth = holdings.Exists(holding => FindFund(holding.AssetKey.HeldFund) is { } fund && CanBeOpened(fund));
         return new LookThroughPortfolio(
-            _portfolio.PortfolioId, hidden, _hiddenUntil, undetailed, Percentage(_unavailable), reachedMaxDepth, holdings);
+            _portfolio.PortfolioId,
+            hidden,
+            _hiddenUntil,
+            undetailed,
+            Percentage(_unavailable),
+            PresentationSelector.Select(holdings, _options),
+            reachedMaxDepth,
+            holdings);
     }
 
     private LookThroughHolding ToHolding(AssetKey assetKey, bool isDerivative, decimal value, decimal? quantity) => new(

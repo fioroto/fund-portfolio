@@ -16,6 +16,7 @@ internal sealed class ExpandPortfoliosStore(SqlConnectionFactory connections)
         .Column("HiddenUntil", row => row.Portfolio.HiddenUntil)
         .Column("UndetailedPercentage", row => row.Portfolio.UndetailedPercentage)
         .Column("UnavailablePercentage", row => row.Portfolio.UnavailablePercentage)
+        .Column("Presentation", row => row.Portfolio.Presentation)
         .Column("ContentHash", row => row.ContentHash);
 
     private static readonly BulkTable<NewHolding> HoldingTable = new BulkTable<NewHolding>("portfolio.LookThroughHolding")

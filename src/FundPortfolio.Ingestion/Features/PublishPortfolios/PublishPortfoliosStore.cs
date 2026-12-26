@@ -11,12 +11,13 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
         .Column("ReferenceDate", publication => publication.ReferenceDate)
         .Column("PortfolioId", publication => publication.PortfolioId)
         .Column("LookThroughPortfolioId", publication => publication.LookThroughPortfolioId)
-        .Column("IsCurrent", publication => publication.IsCurrent);
+        .Column("IsCurrent", publication => publication.IsCurrent)
+        .Column("DisplayUntil", publication => publication.DisplayUntil);
 
     public async Task<IReadOnlyList<Candidate>> ReadCandidatesAsync(CancellationToken cancellationToken)
     {
         const string Sql = """
-            select portfolio.Cnpj, portfolio.ReferenceDate, portfolio.Version, portfolio.PortfolioId,
+            select portfolio.Cnpj, portfolio.IsEtf, portfolio.ReferenceDate, portfolio.Version, portfolio.PortfolioId,
                 lookThrough.LookThroughPortfolioId, lookThrough.UnavailablePercentage,
                 cast(iif(nameless.LookThroughPortfolioId is null and namelessDeclared.PortfolioId is null, 1, 0) as bit) as HasAllNames
             from portfolio.LookThroughPortfolio as lookThrough
@@ -43,7 +44,7 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
         await using var connection = await connections.OpenAsync(cancellationToken);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
-            "select top 0 Cnpj, ReferenceDate, PortfolioId, LookThroughPortfolioId, IsCurrent into #Publication from portfolio.Publication;",
+            "select top 0 Cnpj, ReferenceDate, PortfolioId, LookThroughPortfolioId, IsCurrent, DisplayUntil into #Publication from portfolio.Publication;",
             transaction: transaction,
             cancellationToken: cancellationToken));
         await PublicationTable.WriteAsync(connection, transaction, publications, cancellationToken);
@@ -70,14 +71,17 @@ internal sealed class PublishPortfoliosStore(SqlConnectionFactory connections)
             set PortfolioId = source.PortfolioId,
                 LookThroughPortfolioId = source.LookThroughPortfolioId,
                 IsCurrent = source.IsCurrent,
+                DisplayUntil = source.DisplayUntil,
                 PublishedAt = iif(target.LookThroughPortfolioId = source.LookThroughPortfolioId, target.PublishedAt, sysutcdatetime())
             from portfolio.Publication as target
             join #Publication as source on source.Cnpj = target.Cnpj and source.ReferenceDate = target.ReferenceDate
-            where target.LookThroughPortfolioId <> source.LookThroughPortfolioId or target.IsCurrent <> source.IsCurrent;
+            where target.LookThroughPortfolioId <> source.LookThroughPortfolioId
+                or target.IsCurrent <> source.IsCurrent
+                or target.DisplayUntil <> source.DisplayUntil;
             set @changed += @@rowcount;
 
-            insert into portfolio.Publication (Cnpj, ReferenceDate, PortfolioId, LookThroughPortfolioId, IsCurrent)
-            select source.Cnpj, source.ReferenceDate, source.PortfolioId, source.LookThroughPortfolioId, source.IsCurrent
+            insert into portfolio.Publication (Cnpj, ReferenceDate, PortfolioId, LookThroughPortfolioId, IsCurrent, DisplayUntil)
+            select source.Cnpj, source.ReferenceDate, source.PortfolioId, source.LookThroughPortfolioId, source.IsCurrent, source.DisplayUntil
             from #Publication as source
             where not exists (
                 select 1 from portfolio.Publication as target where target.Cnpj = source.Cnpj and target.ReferenceDate = source.ReferenceDate

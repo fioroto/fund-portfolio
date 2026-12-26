@@ -15,6 +15,7 @@ internal readonly record struct AssetKey(string Value)
     private const char Separator = '|';
     private const string ShortPrefix = "SHORT|";
     private const string FundPrefix = "FUND|";
+    private const string FuturePrefix = "FUTURE|";
     private const string DateFormat = "yyyy-MM-dd";
     private const int HashLength = 32;
 
@@ -24,10 +25,15 @@ internal readonly record struct AssetKey(string Value)
     public static readonly AssetKey Payable = new("PAYABLE");
     public static readonly AssetKey OtherLiability = new("OTHER_LIABILITY");
 
+    /// <summary>The four above in a single line. No fund declares it: it is what the screen shows.</summary>
+    public static readonly AssetKey NetCash = new("NET_CASH");
+
     public bool IsShort => Value.StartsWith(ShortPrefix, StringComparison.Ordinal);
 
     /// <summary>The asset behind a short position, or the asset itself.</summary>
     public AssetKey Underlying => IsShort ? new AssetKey(Value[ShortPrefix.Length..]) : this;
+
+    public bool IsFuture => Underlying.Value.StartsWith(FuturePrefix, StringComparison.Ordinal);
 
     /// <summary>The fund behind a quota, or null when the asset is not a fund identified by CNPJ.</summary>
     public Cnpj? HeldFund =>

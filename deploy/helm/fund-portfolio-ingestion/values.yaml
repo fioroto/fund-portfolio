@@ -68,6 +68,7 @@ telemetry:
 # Any other setting of the program, by the name of its environment variable.
 settings: {}
   # PublishPortfolios__MaxUnavailable: "0.20"
+  # PublishPortfolios__MaxEtfAgeInMonths: "2"
 
 resources:
   requests:

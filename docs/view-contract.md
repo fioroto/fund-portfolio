@@ -14,10 +14,21 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 
 ## O que a tela precisa respeitar
 
-- **Mostre a data.** `ReferenceDate` é o fim do mês da carteira, e ela pode ter de 1 a 7 meses. `PublishedAt` é a hora em que o sistema publicou, em UTC, e não serve para isso.
+- **Mostre a data.** `ReferenceDate` é o fim do mês da carteira, nunca a carteira de hoje. `PublishedAt` é a hora em que o sistema publicou, em UTC, e não serve para isso.
+- **Use `Presentation`.** Em alguns ETFs a lista de ativos não explica o produto, e mostrá-la sozinha engana. A tabela abaixo diz o que escrever em cada caso.
+- **Não guarde a carteira por conta própria.** Ela sai das views sozinha depois de `DisplayUntil`. Se a API usa cache, ele não pode passar dessa data.
 - **Cite a fonte e a licença**, como a licença exige: "Fonte: Portal Dados Abertos da CVM, sob licença ODbL".
 - **Use `SortOrder`.** Ele põe os ativos primeiro, do maior para o menor, depois as obrigações e por fim os derivativos. A carteira tem 57 linhas na mediana e passa de 4 mil em alguns fundos: mostre as maiores e pagine o resto.
+- **Não mostre peso em derivativo.** Nele `Weight` é nulo, porque o arquivo da CVM não diz o tamanho da posição. Escreva só o nome e o vencimento.
 - **Não recalcule os pesos.** A soma de `Weight`, `HiddenPercentage` e `UndetailedPercentage` dá 100. Se faltar algo, mostre "oculto pela gestora" e "não detalhado" como linhas.
+
+### Como apresentar cada fundo
+
+| `Presentation` | O que há na carteira | O que a tela pode dizer |
+|---|---|---|
+| `Holdings` | A lista de ativos explica o fundo | A lista, com a data |
+| `SingleAsset` | Um ativo só tem 90% ou mais do dinheiro. É o caso do IVVB11, que compra um ETF nos Estados Unidos | "Este ETF investe em iShares Core SP500", com o nome que está em `SortOrder = 1`. Alguns nomes não dizem nada ao cliente, como "CME Ind USD" no QBTC11: é o que a gestora escreveu, e a CVM não tem outro. Nesses, use a descrição do ETF no seu cadastro |
+| `Futures` | Há contratos futuros, e 80% ou mais do dinheiro está em Tesouro Selic, operação compromissada e caixa. É o caso do OURO11 | "Este ETF segue o índice com contratos futuros. O dinheiro abaixo é a garantia deles", e o nome dos futuros |
 
 ## `vw_CurrentPortfolio`
 
@@ -32,6 +43,8 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 | `UndetailedPercentage` | `decimal(19,6)` | O que falta para 100. Costuma ser menos de 0,5. Pode ser negativo |
 | `AssetCount` | `int` | Linhas em `vw_LookThroughHolding` |
 | `PublishedAt` | `datetime2` | Quando esta carteira passou a valer, em UTC |
+| `Presentation` | `varchar(12)` | O que explica o fundo ao investidor: `Holdings`, `SingleAsset` ou `Futures` |
+| `DisplayUntil` | `date` | Último dia na tela, em UTC. Depois dele, o fundo sai das views, mesmo que o programa tenha parado de rodar |
 
 ## `vw_LookThroughHolding`, `vw_DeclaredHolding` e `vw_HoldingHistory`
 
@@ -51,10 +64,15 @@ As três têm as mesmas colunas.
 | `MaturityDate` | `date` | Vencimento, quando há |
 | `Country` | `nvarchar(60)` | Só nos ativos no exterior |
 | `HeldFundCnpj` | `char(14)` | O fundo ou ETF por trás da cota. Se ele também estiver na prateleira, leve o usuário à página dele |
-| `Quantity` | `decimal(28,8)` | Nula quando parte do ativo vem de um fundo de dentro, ou quando não bate com o preço dos outros fundos |
+| `Quantity` | `decimal(28,8)` | No futuro, o número de contratos. Nula quando parte do ativo vem de um fundo de dentro, ou quando não bate com o preço dos outros fundos |
 | `MarketValue` | `decimal(19,2)` | Em reais. Negativo nas obrigações |
-| `Weight` | `decimal(19,6)` | Percentual do patrimônio, de 0 a 100. Negativo nas obrigações, nulo nos derivativos fora da soma |
-| `HoldingKind` | `varchar(10)` | `Asset` soma, `Liability` subtrai e `Derivative` fica fora da soma: é futuro ou swap declarado pelo valor do contrato |
+| `Weight` | `decimal(19,6)` | Percentual do patrimônio, de 0 a 100. Negativo nas obrigações, nulo nos derivativos |
+| `HoldingKind` | `varchar(10)` | `Asset` soma, `Liability` subtrai e `Derivative` fica fora da soma: é futuro, ou swap declarado pelo valor do contrato |
+
+Duas coisas mudam entre a carteira declarada e as outras duas views, além dos fundos abertos:
+
+- **Uma linha de caixa.** Dinheiro em conta, valores a receber, valores a pagar e outras obrigações viram "Caixa e valores a liquidar". Um ETF que vendeu ações no último dia do mês e comprou outras tem, por dois dias, 29% a receber e 29% a pagar. Separadas, as linhas assustam; juntas, dão 0,7%.
+- **Futuro sem peso.** O arquivo traz o ajuste do dia, que o OURO11 declara como obrigação de 0,16%. O ajuste entra na linha de caixa, e o contrato aparece sem valor nem peso.
 
 | `AssetType` | O que é |
 |---|---|
@@ -64,7 +82,8 @@ As três têm as mesmas colunas.
 | `GovernmentBond`, `Repo` | Título público; operação compromissada |
 | `Debenture`, `BankDeposit`, `PrivateCredit` | Debênture; CDB, letra financeira e outros títulos de banco; CRI, CRA, nota comercial e o resto do crédito |
 | `Option`, `Future`, `Swap`, `Forward` | Opção, futuro, swap, termo |
-| `Cash`, `Receivable`, `Payable` | Dinheiro em conta, valores a receber, valores a pagar |
+| `Cash` | Caixa e valores a liquidar. Em `vw_DeclaredHolding`, só o dinheiro em conta |
+| `Receivable`, `Payable` | Valores a receber, valores a pagar. Só em `vw_DeclaredHolding` |
 | `Other` | O que a gestora lançou como "outros" |
 
 ## `vw_Coverage`
@@ -80,9 +99,14 @@ As três têm as mesmas colunas.
 |---|---|---|
 | `Open` | A carteira mais recente está publicada | |
 | `Hidden` | A gestora ocultou mais de 20% da carteira, ou um fundo de dentro fez isso | "Carteira de agosto. As mais novas estão ocultas pela gestora até 28/02/2027" |
-| `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio | "A última carteira entregue à CVM está incompleta" |
-| `NotDelivered` | O fundo não aparece nos dois últimos meses | "A gestora ainda não entregou carteiras mais novas" |
+| `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio, ou mais da metade dele está em ações com preço diferente do que os outros fundos declaram no mesmo dia | "A última carteira entregue à CVM tem erro" |
+| `NotDelivered` | O fundo não aparece nos dois últimos meses, ou não aparece no último e a carteira anterior passou de `DisplayUntil` | "A gestora ainda não entregou carteiras mais novas" |
+| `Outdated` | A carteira é do mês mais novo que temos e mesmo assim passou de `DisplayUntil`. Os arquivos pararam de chegar: o atraso é do nosso sistema ou da CVM, não da gestora | "Carteira em atualização" |
 | `NotFound` | O CNPJ não está em nenhum arquivo. Pode ser FII, que a CVM publica em outro lugar, o CNPJ do fundo no lugar do CNPJ da classe, ou um erro de digitação na lista | "Carteira não disponível" |
+
+Em todos eles, `CurrentReferenceDate` nulo quer dizer que não há nada para mostrar. No ETF, leve o usuário à página do próprio ETF, que a gestora é obrigada a manter com a carteira do dia. O endereço não está nos arquivos da CVM: ele precisa vir do seu cadastro.
+
+Para tirar um fundo da tela, tire o CNPJ da lista. Ele sai das views na hora, e a carteira guardada continua no banco.
 
 Um fundo que entrou hoje na lista aparece como `NotFound` até a execução seguinte.
 
@@ -91,7 +115,7 @@ Um fundo que entrou hoje na lista aparece como `NotFound` até a execução segu
 Cabeçalho e as dez maiores posições de um ETF:
 
 ```sql
-select FundName, ReferenceDate, NetAssetValue, HiddenPercentage, UndetailedPercentage, AssetCount
+select FundName, ReferenceDate, NetAssetValue, HiddenPercentage, UndetailedPercentage, AssetCount, Presentation, DisplayUntil
 from pub.vw_CurrentPortfolio
 where Cnpj = '10406511000161';
 

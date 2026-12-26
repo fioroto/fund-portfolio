@@ -18,10 +18,12 @@ public sealed class PublishPortfoliosTests(Containers containers)
 
         Assert.True(await system.RunAsync("ingest"));
 
-        Assert.Equal([(CdaExcerpt.FeederFund, 17), (CdaExcerpt.Ivvb11, 4)], await system.QueryAsync<(string, int)>(
-            "select Cnpj, AssetCount from pub.vw_CurrentPortfolio where ReferenceDate = '2026-11-30' order by Cnpj;"));
-        Assert.Equal([("iShares Core SP500", 99.873317m)], await system.QueryAsync<(string, decimal)>(
-            "select AssetName, Weight from pub.vw_LookThroughHolding where Cnpj = @cnpj and SortOrder = 1;", new { cnpj = CdaExcerpt.Ivvb11 }));
+        Assert.Equal([(CdaExcerpt.FeederFund, 16, "Holdings"), (CdaExcerpt.Ivvb11, 2, "SingleAsset")], await system.QueryAsync<(string, int, string)>(
+            "select Cnpj, AssetCount, Presentation from pub.vw_CurrentPortfolio where ReferenceDate = '2026-11-30' order by Cnpj;"));
+        Assert.Equal(
+            [("iShares Core SP500", 99.873317m), ("Caixa e valores a liquidar", 0.126683m)],
+            await system.QueryAsync<(string, decimal)>(
+                "select AssetName, Weight from pub.vw_LookThroughHolding where Cnpj = @cnpj order by SortOrder;", new { cnpj = CdaExcerpt.Ivvb11 }));
 
         const string Largest = "select top (1) HeldFundCnpj from pub.{0} where Cnpj = @cnpj order by SortOrder;";
         var feeder = new { cnpj = CdaExcerpt.FeederFund };
@@ -59,7 +61,7 @@ public sealed class PublishPortfoliosTests(Containers containers)
         system.Cvm.Publish(November, CdaExcerpt.Load().ToZip());
         Assert.True(await system.RunAsync("ingest"));
         Assert.Equal(["Open 2026-11-30 "], await CoverageAsync(system));
-        Assert.Equal([("2026-10-31", 17), ("2026-11-30", 17)], await system.QueryAsync<(string, int)>(
+        Assert.Equal([("2026-10-31", 16), ("2026-11-30", 16)], await system.QueryAsync<(string, int)>(
             "select convert(char(10), ReferenceDate, 23), count(*) from pub.vw_HoldingHistory group by ReferenceDate order by ReferenceDate;"));
     }
 
@@ -99,6 +101,10 @@ public sealed class PublishPortfoliosTests(Containers containers)
         system.Cvm.Publish(November, CdaExcerpt.Load().RemoveFund(CdaExcerpt.Ivvb11).ToZip());
         Assert.True(await system.RunAsync("ingest"));
         Assert.Equal(["Open 2026-11-30 ", "Open 2026-10-31 "], await CoverageAsync(system));
+
+        // Unless the portfolio before that one is too old for the screen.
+        await system.ExecuteAsync("update portfolio.Publication set DisplayUntil = ReferenceDate where ReferenceDate = '2026-10-31';");
+        Assert.Equal(["Open 2026-11-30 ", "NotDelivered  "], await CoverageAsync(system));
 
         system.Clock.Now = system.Clock.Now.AddMonths(1);
         system.Cvm.Publish("cda_fi_202612.zip", CdaExcerpt.Load().MoveTo(new DateOnly(2026, 12, 31)).RemoveFund(CdaExcerpt.Ivvb11).ToZip());
@@ -143,6 +149,27 @@ public sealed class PublishPortfoliosTests(Containers containers)
         Assert.False(await system.RunAsync("ingest"));
 
         Assert.Equal([8272629586.95m], await system.QueryAsync<decimal>("select MarketValue from pub.vw_LookThroughHolding where SortOrder = 1;"));
+    }
+
+    [Fact]
+    public async Task An_old_portfolio_leaves_the_screen_by_itself_and_stays_in_the_history()
+    {
+        var system = await CreateAsync(CdaExcerpt.Ivvb11);
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Open 2026-11-30 "], await CoverageAsync(system));
+
+        // As if the program had stopped running: its last day on the screen was 30 November 2026.
+        await system.ExecuteAsync("update portfolio.Publication set DisplayUntil = ReferenceDate;");
+
+        Assert.Equal(["Outdated  "], await CoverageAsync(system));
+        foreach (var view in new[] { "vw_CurrentPortfolio", "vw_LookThroughHolding", "vw_DeclaredHolding" })
+        {
+            Assert.Equal([0], await system.QueryAsync<int>($"select count(*) from pub.{view};"));
+        }
+
+        Assert.Equal([2], await system.QueryAsync<int>("select count(*) from pub.vw_HoldingHistory;"));
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Open 2026-11-30 "], await CoverageAsync(system));
     }
 
     [Fact]

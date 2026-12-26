@@ -297,8 +297,9 @@ public sealed class AssetNameBuilderTests
 
     [Fact]
     public void Cash_and_repos_have_a_single_line_in_every_fund() => Assert.Equal(
-        ["Operação compromissada", "Caixa", "Valores a receber", "Valores a pagar", "Outras obrigações"],
-        new[] { AssetKey.Repo, AssetKey.Cash, AssetKey.Receivable, AssetKey.Payable, AssetKey.OtherLiability }.Select(key => Build(key).AssetName));
+        ["Operação compromissada", "Caixa", "Valores a receber", "Valores a pagar", "Outras obrigações", "Caixa e valores a liquidar"],
+        new[] { AssetKey.Repo, AssetKey.Cash, AssetKey.Receivable, AssetKey.Payable, AssetKey.OtherLiability, AssetKey.NetCash }
+            .Select(key => Build(key).AssetName));
 
     [Fact]
     public void An_asset_that_nobody_declares_any_more_keeps_the_name_it_has()

@@ -12,6 +12,7 @@ public sealed class LookThroughExpanderTests
 
     private static readonly AssetKey Petrobras = AssetKey.Equity("PETR4");
     private static readonly AssetKey Vale = AssetKey.Equity("VALE3");
+    private static readonly AssetKey GoldFuture = AssetKey.Create("FUTURE", "GLDZ26");
 
     private readonly Dictionary<Cnpj, StoredPortfolio> _portfolios = [];
     private readonly HashSet<Cnpj> _lateFunds = [];
@@ -25,7 +26,7 @@ public sealed class LookThroughExpanderTests
 
         var portfolio = Expand();
 
-        Assert.Equal([(Vale, 54m, 540m), (AssetKey.Cash, 40m, 400m), (Petrobras, 6m, 60m)], Lines(portfolio));
+        Assert.Equal([(Vale, 54m, 540m), (AssetKey.NetCash, 40m, 400m), (Petrobras, 6m, 60m)], Lines(portfolio));
         Assert.Equal((0m, 0m, 0m), (portfolio.HiddenPercentage, portfolio.UndetailedPercentage, portfolio.UnavailablePercentage));
     }
 
@@ -120,23 +121,87 @@ public sealed class LookThroughExpanderTests
     }
 
     [Fact]
-    public void Liabilities_subtract_and_futures_stay_out_of_the_sum()
+    public void Liabilities_subtract_and_derivatives_stay_out_of_the_sum()
     {
-        var future = AssetKey.Create("FUTURE", "WINZ26");
-        Add(Fund, 1_000, Quota(Master, 500), Asset(AssetKey.Cash, 500));
-        Add(Master, 1_000, Asset(Petrobras, 1_200), Line(AssetKey.Payable, HoldingKind.Liability, -200), Line(future, HoldingKind.Derivative, 4_000));
+        var shortVale = Vale.ToShort();
+        Add(Fund, 1_000, Quota(Master, 500), Asset(AssetKey.Repo, 500));
+        Add(Master, 1_000, Asset(Petrobras, 1_200), Line(shortVale, HoldingKind.Liability, -200), Line(GoldFuture, HoldingKind.Derivative, 4_000));
 
         var portfolio = Expand();
 
         Assert.Equal(
             [
                 new LookThroughHolding(Petrobras, HoldingKind.Asset, null, 600, 60),
-                new LookThroughHolding(AssetKey.Cash, HoldingKind.Asset, null, 500, 50),
-                new LookThroughHolding(AssetKey.Payable, HoldingKind.Liability, null, -100, -10),
-                new LookThroughHolding(future, HoldingKind.Derivative, null, 2_000, null),
+                new LookThroughHolding(AssetKey.Repo, HoldingKind.Asset, null, 500, 50),
+                new LookThroughHolding(shortVale, HoldingKind.Liability, null, -100, -10),
+                new LookThroughHolding(GoldFuture, HoldingKind.Derivative, null, 2_000, null),
             ],
             portfolio.Holdings);
         Assert.Equal(0, portfolio.UndetailedPercentage);
+    }
+
+    [Fact]
+    public void What_is_to_be_received_and_paid_is_one_line_of_cash()
+    {
+        // SMAL11 in October 2026: it sold a third of the portfolio, bought another, and neither was settled yet.
+        Add(
+            Fund,
+            10_000,
+            Asset(Vale, 9_928),
+            Asset(AssetKey.Receivable, 2_916),
+            Line(AssetKey.Payable, HoldingKind.Liability, -2_869),
+            Asset(AssetKey.Cash, 26),
+            Line(AssetKey.OtherLiability, HoldingKind.Liability, -1));
+
+        var portfolio = Expand();
+
+        Assert.Equal([(Vale, 99.28m, 9_928m), (AssetKey.NetCash, 0.72m, 72m)], Lines(portfolio));
+        Assert.Equal(0, portfolio.UndetailedPercentage);
+    }
+
+    [Fact]
+    public void Cash_that_is_missing_is_a_liability()
+    {
+        Add(Fund, 1_000, Asset(Vale, 1_120), Line(AssetKey.Payable, HoldingKind.Liability, -120));
+
+        Assert.Equal(new LookThroughHolding(AssetKey.NetCash, HoldingKind.Liability, null, -120, -12), Expand().Holdings[^1]);
+    }
+
+    [Fact]
+    public void The_adjustment_of_a_future_is_cash_and_the_future_has_no_weight()
+    {
+        // OURO11 follows gold with 4,472 contracts, and the file only has the 0.16 % that it lost on the last day.
+        Add(
+            Fund,
+            10_000,
+            Asset(AssetKey.Repo, 10_016),
+            Line(GoldFuture, HoldingKind.Liability, -16, quantity: 4_472),
+            Asset(AssetKey.Create("FUTURE", "GLDX26"), 5));
+
+        Assert.Equal(
+            [
+                new LookThroughHolding(AssetKey.Repo, HoldingKind.Asset, null, 10_016, 100.16m),
+                new LookThroughHolding(AssetKey.NetCash, HoldingKind.Liability, null, -11, -0.11m),
+                new LookThroughHolding(GoldFuture, HoldingKind.Derivative, 4_472, 0, null),
+            ],
+            Expand().Holdings);
+    }
+
+    [Fact]
+    public void The_futures_of_the_funds_inside_have_no_quantity()
+    {
+        Add(Fund, 1_000, Quota(Master, 500), Asset(AssetKey.Repo, 500), Asset(GoldFuture, 0, quantity: 10));
+        Add(Master, 1_000, Asset(AssetKey.Repo, 990), Asset(GoldFuture, 10, quantity: 7));
+
+        Assert.Equal(new LookThroughHolding(GoldFuture, HoldingKind.Derivative, null, 0, null), Expand().Holdings[^1]);
+    }
+
+    [Fact]
+    public void Says_what_explains_the_fund()
+    {
+        Add(Fund, 1_000, Asset(AssetKey.Repo, 1_000), Line(GoldFuture, HoldingKind.Derivative, 990, quantity: 3));
+
+        Assert.Equal(Presentation.Futures, Expand().Presentation);
     }
 
     [Fact]

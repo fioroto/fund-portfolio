@@ -10,6 +10,9 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
     private const int MaxNameLength = 250;
     private const int MaxIssuerLength = 150;
 
+    /// <summary>No portfolio declares this line: it takes the place of others when the funds are opened.</summary>
+    private static readonly HeldAsset OnlyOnTheScreen = new(AssetKey.NetCash, HasName: false);
+
     private static readonly BulkTable<NamedAsset> AssetTable = new BulkTable<NamedAsset>("#Asset")
         .Column("AssetKey", asset => asset.AssetKey)
         .Column("AssetType", asset => asset.AssetType)
@@ -53,7 +56,7 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
         await using var connection = await connections.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(new CommandDefinition(Sql, cancellationToken: cancellationToken));
         return new NamingInput(
-            (await results.ReadAsync<HeldAsset>()).AsList(),
+            [.. await results.ReadAsync<HeldAsset>(), OnlyOnTheScreen],
             (await results.ReadAsync<Declaration>()).AsList(),
             (await results.ReadAsync<CompanyCode>()).AsList(),
             [.. from fund in await results.ReadAsync<(string Cnpj, string? Ticker, string? ListedName, string? CvmName, bool? IsEtf)>()

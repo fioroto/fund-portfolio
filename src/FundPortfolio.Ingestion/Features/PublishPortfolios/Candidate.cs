@@ -7,6 +7,8 @@ internal sealed record Candidate
 {
     public required Cnpj Cnpj { get; init; }
 
+    public required bool IsEtf { get; init; }
+
     public required DateOnly ReferenceDate { get; init; }
 
     public required int PortfolioId { get; init; }

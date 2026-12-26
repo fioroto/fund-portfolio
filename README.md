@@ -20,14 +20,16 @@ O que a API lê está em [docs/view-contract.md](docs/view-contract.md).
 | `ImportPortfolios` | Lê as carteiras dos fundos da lista e dos fundos em que eles investem, e confere se somam 100% | `Portfolio`, `Holding`, `DeclaredAsset` |
 | `MatchIssuers` | Descobre que empresa emitiu cada ação e debênture | `Issuer` |
 | `NameAssets` | Monta nome, descrição, emissor e setor | `Asset` |
-| `ExpandPortfolios` | Troca a cota de um fundo pelo que há dentro dele | `LookThroughPortfolio`, `LookThroughHolding` |
-| `PublishPortfolios` | Escolhe a carteira que a API mostra | `Publication` |
+| `ExpandPortfolios` | Troca a cota de um fundo pelo que há dentro dele e diz como mostrar o resultado | `LookThroughPortfolio`, `LookThroughHolding` |
+| `PublishPortfolios` | Escolhe a carteira que a API mostra e até que dia | `Publication` |
 
 A sétima, `MigrateDatabase`, cria as tabelas e views e só roda na instalação.
 
 - **Uma fatia não chama outra:** lê as tabelas que as anteriores gravaram. Se uma falha, as seguintes rodam com o que já está no banco, e o programa termina com erro.
 - **Rodar de novo não muda nada.** Cada execução compara o que a CVM tem com o que já foi gravado. Se um dia falhar, o seguinte recupera. Um fundo novo na lista ganha os últimos 12 meses.
-- **Carteira que não soma ou está oculta não é publicada.** A API segue com a última boa, e `pub.vw_Coverage` diz o motivo.
+- **Carteira que não soma, está oculta ou tem os preços de outro mês não é publicada.** A API segue com a última boa, e `pub.vw_Coverage` diz o motivo.
+- **Carteira velha sai da tela sozinha.** A de um ETF fica até o fim do segundo mês depois do dela. As views conferem a data, então ela sai mesmo que o programa pare de rodar.
+- **Mudança de formato não passa calada.** O programa recusa o arquivo inteiro e termina com erro se faltar uma coluna, se aparecer um tipo de aplicação que ele não conhece, se um fundo da lista tiver posições e não tiver patrimônio, ou se a maioria das carteiras não fechar. A API segue com o que já tem.
 
 FII não entra: a CVM o publica em outros arquivos. FIDC e FIP só entram quando estão no mesmo zip dos fundos; em novembro de 2026 eram 663 e 89.
 
@@ -93,7 +95,7 @@ O programa sai com 0 se tudo deu certo, 1 se alguma fatia falhou e 64 se não co
 
 6. **Primeira carga.** `kubectl create job --from=cronjob/fund-portfolio-ingestion first-load`
 
-7. **Alerta.** Crie um para quando o Job falhar. É o único necessário: carteira recusada ou oculta não pede ação de ninguém.
+7. **Alerta.** Crie um para quando a última execução boa tiver mais de dois dias (`kube_cronjob_status_last_successful_time`). Ele cobre o Job que falhou e o que nem começou. É o único necessário: carteira recusada ou oculta não pede ação de ninguém.
 
 A captura precisa de `dados.cvm.gov.br` na internet, além do SQL Server, do Blob e do login da Microsoft.
 
@@ -112,10 +114,15 @@ Cada chave pode vir de variável de ambiente, com `__` no lugar de `:`. O chart 
 | `FundList:Table`, `:CnpjColumn`, `:TickerColumn`, `:NameColumn` | `dbo.FundList`, `Cnpj`, `Ticker`, `FundName` | A tabela da lista. Só a migração lê estas chaves |
 | `DownloadSourceFiles:MonthsToKeepUpToDate` | 12 | Meses que o programa confere na CVM todo dia |
 | `ImportPortfolios:MaxUndetailed` | 0,05 | Diferença máxima entre a soma dos ativos e o patrimônio |
-| `ImportPortfolios:MaxPriceDifference` | 0,005 | Acima disso, a quantidade fica nula |
+| `ImportPortfolios:MaxPriceDifference` | 0,005 | Diferença máxima entre o preço de uma ação e o dos outros fundos. Acima disso, a quantidade fica nula |
+| `ImportPortfolios:MaxMispriced` | 0,50 | Parte máxima do patrimônio em ações com preço diferente do dos outros fundos. Acima disso, a carteira é recusada |
 | `ExpandPortfolios:MaxHidden` | 0,20 | Acima disso, o fundo de dentro não é aberto |
 | `ExpandPortfolios:MaxDepth` | 20 | Níveis de fundo dentro de fundo |
+| `ExpandPortfolios:MinGuarantee` | 0,80 | Com futuros e a partir desta parte em Tesouro Selic, compromissada e caixa, `Presentation` é `Futures` |
+| `ExpandPortfolios:MinSingleAsset` | 0,90 | A partir desta parte em um ativo só, `Presentation` é `SingleAsset` |
 | `PublishPortfolios:MaxUnavailable` | 0,20 | Parte oculta máxima de uma carteira publicada |
+| `PublishPortfolios:MaxEtfAgeInMonths` | 2 | Meses que a carteira de um ETF fica na tela depois do mês dela |
+| `PublishPortfolios:MaxFundAgeInMonths` | 8 | O mesmo, para os outros fundos, que podem ocultar a carteira por 180 dias |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | | Coletor do OpenTelemetry. Vazio, desliga |
 
 Os limites vão de 0 a 1 e usam ponto: `0.05`.

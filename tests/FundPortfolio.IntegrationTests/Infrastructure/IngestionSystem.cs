@@ -24,7 +24,15 @@ internal sealed class IngestionSystem
 
     public FakeCvm Cvm { get; } = new();
 
-    public Dictionary<string, string?> Settings { get; } = [];
+    /// <summary>
+    /// The excerpts are of 2026, and the views compare their age with the clock of the database, which nobody controls.
+    /// So nothing gets old here, except in the test that is about it.
+    /// </summary>
+    public Dictionary<string, string?> Settings { get; } = new()
+    {
+        ["PublishPortfolios:MaxEtfAgeInMonths"] = "1200",
+        ["PublishPortfolios:MaxFundAgeInMonths"] = "1200",
+    };
 
     public string ConnectionString =>
         new SqlConnectionStringBuilder(_containers.SqlServerConnectionString) { InitialCatalog = _databaseName }.ConnectionString;

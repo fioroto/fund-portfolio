@@ -18,8 +18,17 @@ internal static class PublicationSelector
                group version by version.Cnpj into fund
                let currentMonth = fund.Max(version => version.ReferenceDate)
                from version in fund
-               select new Publication(
-                   version.Cnpj, version.ReferenceDate, version.PortfolioId, version.LookThroughPortfolioId, version.ReferenceDate == currentMonth),
+               select new Publication
+               {
+                   Cnpj = version.Cnpj,
+                   ReferenceDate = version.ReferenceDate,
+                   PortfolioId = version.PortfolioId,
+                   LookThroughPortfolioId = version.LookThroughPortfolioId,
+                   IsCurrent = version.ReferenceDate == currentMonth,
+                   DisplayUntil = EndOfMonth(version.ReferenceDate.AddMonths(version.IsEtf ? options.MaxEtfAgeInMonths : options.MaxFundAgeInMonths)),
+               },
         ];
     }
+
+    private static DateOnly EndOfMonth(DateOnly date) => new(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
 }

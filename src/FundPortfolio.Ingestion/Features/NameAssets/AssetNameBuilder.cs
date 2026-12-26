@@ -89,6 +89,8 @@ internal sealed class AssetNameBuilder
     {
         _ when key == AssetKey.Repo => new NamedAsset(key, AssetType.Repo, "Operação compromissada", "Lastro em título público"),
         _ when key == AssetKey.Cash => new NamedAsset(key, AssetType.Cash, "Caixa", "Dinheiro em conta"),
+        _ when key == AssetKey.NetCash =>
+            new NamedAsset(key, AssetType.Cash, "Caixa e valores a liquidar", "Dinheiro em conta, valores a receber e a pagar"),
         _ when key == AssetKey.Receivable => new NamedAsset(key, AssetType.Receivable, "Valores a receber"),
         _ when key == AssetKey.Payable => new NamedAsset(key, AssetType.Payable, "Valores a pagar"),
         _ when key == AssetKey.OtherLiability => new NamedAsset(key, AssetType.Payable, "Outras obrigações"),
