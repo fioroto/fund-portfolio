@@ -87,8 +87,8 @@ public sealed class PublicationSelectorTests
     }
 
     [Theory]
-    [InlineData(true, "2026-11-30", "2027-01-31")]
-    [InlineData(true, "2026-12-31", "2027-02-28")]
+    [InlineData(true, "2026-09-30", "2027-02-28")]
+    [InlineData(true, "2026-11-30", "2027-04-30")]
     [InlineData(false, "2026-06-30", "2027-02-28")]
     [InlineData(false, "2026-11-30", "2027-07-31")]
     public void An_etf_leaves_the_screen_sooner_than_a_fund_that_may_hide_for_180_days(bool isEtf, string referenceDate, string displayUntil)
@@ -98,6 +98,25 @@ public sealed class PublicationSelectorTests
         var publication = Assert.Single(PublicationSelector.Select([candidate], new PublishPortfoliosOptions()));
 
         Assert.Equal(DateOnly.Parse(displayUntil, CultureInfo.InvariantCulture), publication.DisplayUntil);
+    }
+
+    [Theory]
+    [InlineData(true, 90)]
+    [InlineData(false, 180)]
+    public void A_portfolio_stays_on_the_screen_until_the_hidden_one_after_it_opens(bool isEtf, int daysHidden)
+    {
+        const int DaysThatCvmTakesToRemakeTheFile = 7;
+        var firstDays = Enumerable.Range(0, 48).Select(new DateOnly(2026, 1, 1).AddMonths);
+
+        Assert.All(firstDays, firstDay =>
+        {
+            var candidate = Candidate(1, firstDay.AddMonths(1).AddDays(-1)) with { IsEtf = isEtf };
+            var nextOneOpens = firstDay.AddMonths(2).AddDays(-1 + daysHidden);
+
+            var publication = Assert.Single(PublicationSelector.Select([candidate], new PublishPortfoliosOptions()));
+
+            Assert.InRange(publication.DisplayUntil, nextOneOpens.AddDays(DaysThatCvmTakesToRemakeTheFile), DateOnly.MaxValue);
+        });
     }
 
     private static IEnumerable<(DateOnly, int, bool)> Select(params Candidate[] candidates) =>

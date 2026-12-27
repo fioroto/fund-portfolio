@@ -7,6 +7,35 @@ from portfolio.Publication
 where IsCurrent = 1 and DisplayUntil >= cast(getutcdate() as date);
 go
 
+-- What became of each month of each fund, by its newest version. A month still being processed is left out.
+create or alter view portfolio.vw_DeliveredMonth
+as
+select month.Cnpj, month.ReferenceDate, month.FundName, month.Status, month.HiddenUntil
+from (
+    select
+        portfolio.Cnpj,
+        portfolio.ReferenceDate,
+        portfolio.FundName,
+        lookThrough.HiddenUntil,
+        case
+            when publication.Cnpj is not null then 'Open'
+            when portfolio.Status = 'Rejected' then 'Rejected'
+            when lookThrough.HiddenUntil is not null then 'Hidden'
+        end as Status,
+        row_number() over (partition by portfolio.Cnpj, portfolio.ReferenceDate order by portfolio.Version desc) as Recency
+    from portfolio.Portfolio as portfolio
+    left join portfolio.Publication as publication
+        on publication.Cnpj = portfolio.Cnpj and publication.ReferenceDate = portfolio.ReferenceDate
+    outer apply (
+        select top (1) candidate.HiddenUntil
+        from portfolio.LookThroughPortfolio as candidate
+        where candidate.PortfolioId = portfolio.PortfolioId
+        order by candidate.LookThroughPortfolioId desc
+    ) as lookThrough
+) as month
+where month.Recency = 1 and month.Status is not null;
+go
+
 -- Contract with the API, described in docs/view-contract.md.
 create or alter view pub.vw_CurrentPortfolio
 as
@@ -126,7 +155,7 @@ select
         else delivery.Status
     end as Status,
     currentPublication.ReferenceDate as CurrentReferenceDate,
-    iif(delivery.Status = 'Hidden', delivery.HiddenUntil, null) as HiddenUntil
+    iif(delivery.Status = 'Hidden', nextOpening.HiddenUntil, null) as HiddenUntil
 from ingestion.vw_FundList as fund
 cross join (select max(ReferenceDate) as ReferenceDate from portfolio.Portfolio) as newest
 outer apply (
@@ -135,32 +164,20 @@ outer apply (
     where portfolio.Cnpj = fund.Cnpj
 ) as anyMonth
 outer apply (
-    -- The newest month with a final answer. A month still being processed is skipped.
-    select top (1) month.ReferenceDate, month.FundName, month.Status, month.HiddenUntil
-    from (
-        select
-            portfolio.ReferenceDate,
-            portfolio.FundName,
-            lookThrough.HiddenUntil,
-            case
-                when publication.Cnpj is not null then 'Open'
-                when portfolio.Status = 'Rejected' then 'Rejected'
-                when lookThrough.HiddenUntil is not null then 'Hidden'
-            end as Status,
-            row_number() over (partition by portfolio.ReferenceDate order by portfolio.Version desc) as Recency
-        from portfolio.Portfolio as portfolio
-        left join portfolio.Publication as publication
-            on publication.Cnpj = portfolio.Cnpj and publication.ReferenceDate = portfolio.ReferenceDate
-        outer apply (
-            select top (1) candidate.HiddenUntil
-            from portfolio.LookThroughPortfolio as candidate
-            where candidate.PortfolioId = portfolio.PortfolioId
-            order by candidate.LookThroughPortfolioId desc
-        ) as lookThrough
-        where portfolio.Cnpj = fund.Cnpj
-    ) as month
-    where month.Recency = 1 and month.Status is not null
+    select top (1) month.ReferenceDate, month.FundName, month.Status
+    from portfolio.vw_DeliveredMonth as month
+    where month.Cnpj = fund.Cnpj
     order by month.ReferenceDate desc
 ) as delivery
-left join portfolio.vw_CurrentPublication as currentPublication on currentPublication.Cnpj = fund.Cnpj;
+left join portfolio.vw_CurrentPublication as currentPublication on currentPublication.Cnpj = fund.Cnpj
+outer apply (
+    -- Of the hidden months after the one on the screen, the first to open. Once that day has passed there is no date to
+    -- promise: the portfolio enters when CVM remakes the file.
+    select min(month.HiddenUntil) as HiddenUntil
+    from portfolio.vw_DeliveredMonth as month
+    where month.Cnpj = fund.Cnpj
+        and month.Status = 'Hidden'
+        and month.ReferenceDate > coalesce(currentPublication.ReferenceDate, '0001-01-01')
+    having min(month.HiddenUntil) >= cast(getutcdate() as date)
+) as nextOpening;
 go

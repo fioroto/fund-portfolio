@@ -14,7 +14,9 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 
 ## O que a tela precisa respeitar
 
-- **Mostre a data.** `ReferenceDate` é o fim do mês da carteira, nunca a carteira de hoje. `PublishedAt` é a hora em que o sistema publicou, em UTC, e não serve para isso.
+- **Mostre a data inteira, junto do título da lista**, em todo fundo: "Carteira de 30/09/2026". É o `ReferenceDate`, o último dia do mês da carteira. A carteira nunca é a de hoje: em um ETF ela pode ter cinco meses, e nos outros fundos, oito. `PublishedAt` é a hora em que o sistema publicou, em UTC, e não serve para isso.
+- **Diga por que a carteira é antiga.** Se o `Status` do fundo em `vw_Coverage` não é `Open`, escreva o motivo ao lado da data: "Carteira de 30/09/2026. A gestora oculta a seguinte até 29/01/2027". Há uma frase para cada caso [na tabela de `Status`](#vw_coverage).
+- **No ETF, leve o usuário à página do próprio ETF**, onde a CVM obriga a manter a carteira do dia. O endereço não está nos arquivos da CVM: ele precisa vir do seu cadastro.
 - **Aceite que a data volte.** Se a gestora oculta uma carteira já publicada, ou a troca por outra com erro, as views voltam ao último mês bom.
 - **Use `Presentation`.** Em alguns ETFs a lista de ativos não explica o produto, e mostrá-la sozinha engana. A tabela abaixo diz o que escrever em cada caso.
 - **Não guarde a carteira por conta própria.** Ela sai das views sozinha depois de `DisplayUntil`. Se a API usa cache, ele não pode passar dessa data.
@@ -39,7 +41,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 | `Ticker` | `varchar(20)` | Da sua lista, em maiúsculas e sem espaços em volta. Nulo quando o fundo não tem |
 | `FundName` | `nvarchar(250)` | Da sua lista. Sem ele, o nome na CVM |
 | `ReferenceDate` | `date` | Último dia do mês da carteira |
-| `NetAssetValue` | `decimal(19,2)` | Patrimônio líquido em reais |
+| `NetAssetValue` | `decimal(19,2)` | Patrimônio líquido em reais, na data da carteira |
 | `HiddenPercentage` | `decimal(19,6)` | Quanto do patrimônio a gestora oculta. No máximo 20 |
 | `UndetailedPercentage` | `decimal(19,6)` | O que falta para 100. Costuma ser menos de 0,5. Pode ser negativo |
 | `AssetCount` | `int` | Linhas em `vw_LookThroughHolding` |
@@ -93,25 +95,33 @@ Duas coisas mudam entre a carteira declarada e as outras duas views, além dos f
 |---|---|
 | `Cnpj`, `Ticker`, `FundName` | Como acima |
 | `Status` | Situação do mês mais recente que o fundo entregou |
-| `CurrentReferenceDate` | Mês que está na tela. Nulo quando não há nenhum |
-| `HiddenUntil` | Só em `Hidden`: quando a última posição oculta abre |
+| `CurrentReferenceDate` | Data da carteira que está na tela. Nulo quando não há nenhuma |
+| `HiddenUntil` | Só em `Hidden`: até que dia a gestora oculta a carteira seguinte à da tela. Nulo se esse dia já passou: a carteira entra quando a CVM refizer o arquivo |
 
 | `Status` | O que aconteceu | O que a tela pode dizer |
 |---|---|---|
-| `Open` | A carteira mais recente está publicada | |
-| `Hidden` | A gestora ocultou mais de 20% da carteira, ou um fundo de dentro fez isso | "Carteira de agosto. As mais novas estão ocultas pela gestora até 28/02/2027" |
-| `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio, mais da metade dele está em ações com preço diferente do que os outros fundos declaram no mesmo dia, ou o patrimônio é o do mês anterior até o centavo, sinal de que a gestora entregou de novo a carteira antiga | "A última carteira entregue à CVM tem erro" |
-| `NotDelivered` | O fundo não aparece nos dois últimos meses, ou não aparece no último e a carteira anterior passou de `DisplayUntil` | "A gestora ainda não entregou carteiras mais novas" |
+| `Open` | A carteira mais recente está publicada | "Carteira de 30/11/2026" |
+| `Hidden` | A gestora ocultou mais de 20% da carteira, ou um fundo de dentro fez isso | "Carteira de 30/09/2026. A gestora oculta a seguinte até 29/01/2027" |
+| `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio, mais da metade dele está em ações com preço diferente do que os outros fundos declaram no mesmo dia, ou o patrimônio é o do mês anterior até o centavo, sinal de que a gestora entregou de novo a carteira antiga | "Carteira de 31/10/2026. A mais nova que a gestora entregou à CVM tem erro" |
+| `NotDelivered` | O fundo não aparece nos dois últimos meses, ou não aparece no último e a carteira anterior passou de `DisplayUntil` | "Carteira de 31/08/2026. A gestora ainda não entregou outra" |
 | `Outdated` | A carteira é do mês mais novo que temos e mesmo assim passou de `DisplayUntil`. Os arquivos pararam de chegar: o atraso é do nosso sistema ou da CVM, não da gestora | "Carteira em atualização" |
 | `NotFound` | O CNPJ não está em nenhum arquivo. Pode ser FII, que a CVM publica em outro lugar, o CNPJ do fundo no lugar do CNPJ da classe, ou um erro de digitação na lista | "Carteira não disponível" |
 
-Em todos eles, `CurrentReferenceDate` nulo quer dizer que não há nada para mostrar. No ETF, leve o usuário à página do próprio ETF, que a gestora é obrigada a manter com a carteira do dia. O endereço não está nos arquivos da CVM: ele precisa vir do seu cadastro.
+Quando `CurrentReferenceDate` é nulo, não há carteira para mostrar, e fica só o motivo: "A gestora oculta a carteira até 29/12/2026". Quando `HiddenUntil` é nulo, tire a data: "A gestora oculta a seguinte".
 
 Para tirar um fundo da tela, tire o CNPJ da lista. Ele sai das views na hora, e a carteira guardada continua no banco.
 
 Um fundo que entrou hoje na lista aparece como `NotFound` até a execução seguinte.
 
 ## Consultas de exemplo
+
+A frase da data. É uma linha por fundo da lista, mesmo que ele não tenha carteira:
+
+```sql
+select Status, CurrentReferenceDate, HiddenUntil
+from pub.vw_Coverage
+where Cnpj = '10406511000161';
+```
 
 Cabeçalho e as dez maiores posições de um ETF:
 

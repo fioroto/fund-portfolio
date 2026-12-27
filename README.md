@@ -29,7 +29,8 @@ A sétima, `MigrateDatabase`, cria as tabelas e views e só roda na instalação
 - **Rodar de novo não muda nada.** Cada execução compara o que a CVM tem com o que já foi gravado. Se um dia falhar, o seguinte recupera. Um fundo novo na lista ganha os últimos 12 meses.
 - **Carteira que não soma, está oculta, tem os preços de outro mês ou repete a do mês anterior não é publicada.** A API segue com a última boa, e `pub.vw_Coverage` diz o motivo. Repetida é a que tem o mesmo patrimônio da anterior, até o centavo.
 - **A tela só mostra o que a CVM ainda tem.** Se a gestora oculta uma carteira já publicada, ou a troca por outra que não soma, ela sai da tela e volta o último mês bom. Depois de corrigir uma regra, `reprocess` faz o mesmo com o que a regra nova recusa.
-- **Carteira velha sai da tela sozinha.** A de um ETF fica até o fim do segundo mês depois do dela. As views conferem a data, então ela sai mesmo que o programa pare de rodar.
+- **Se a gestora oculta as carteiras novas, a última aberta continua na tela, com a data dela.** Há gestora de ETF que oculta cada uma por 90 dias. Por isso a de um ETF fica até o fim do quinto mês depois do dela, e `pub.vw_Coverage` diz até quando a seguinte está oculta.
+- **Carteira velha demais sai da tela sozinha.** As views conferem a data, então ela sai mesmo que o programa pare de rodar.
 - **Mudança de formato não passa calada.** O programa recusa o arquivo inteiro e termina com erro se faltar uma coluna, se aparecer um tipo de aplicação que ele não conhece, se um fundo da lista tiver posições e não tiver patrimônio, ou se a maioria das carteiras não fechar. A API segue com o que já tem.
 
 FII não entra: a CVM o publica em outros arquivos. FIDC e FIP só entram quando estão no mesmo zip dos fundos; em novembro de 2026 eram 663 e 89.
@@ -123,7 +124,7 @@ Cada chave pode vir de variável de ambiente, com `__` no lugar de `:`. O chart 
 | `ExpandPortfolios:MinFundGuarantee` | 0,80 | O mesmo, para os outros fundos, que também compram Tesouro Selic pelo rendimento |
 | `ExpandPortfolios:MinSingleAsset` | 0,90 | A partir desta parte em um ativo só, `Presentation` é `SingleAsset` |
 | `PublishPortfolios:MaxUnavailable` | 0,20 | Parte oculta máxima de uma carteira publicada |
-| `PublishPortfolios:MaxEtfAgeInMonths` | 2 | Meses que a carteira de um ETF fica na tela depois do mês dela |
+| `PublishPortfolios:MaxEtfAgeInMonths` | 5 | Meses que a carteira de um ETF fica na tela depois do mês dela. Com menos, o ETF que oculta por 90 dias sai da tela antes de a carteira seguinte abrir |
 | `PublishPortfolios:MaxFundAgeInMonths` | 8 | O mesmo, para os outros fundos, que podem ocultar a carteira por 180 dias |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | | Coletor do OpenTelemetry. Vazio, desliga |
 
