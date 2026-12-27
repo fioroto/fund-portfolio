@@ -16,6 +16,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 
 - **Mostre a data inteira, junto do título da lista**, em todo fundo: "Carteira de 30/09/2026". É o `ReferenceDate`, o último dia do mês da carteira. A carteira nunca é a de hoje: em um ETF ela pode ter cinco meses, e nos outros fundos, oito. `PublishedAt` é a hora em que o sistema publicou, em UTC, e não serve para isso.
 - **Diga por que a carteira é antiga.** Se o `Status` do fundo em `vw_Coverage` não é `Open`, escreva o motivo ao lado da data: "Carteira de 30/09/2026. A gestora oculta a seguinte até 29/01/2027". Há uma frase para cada caso [na tabela de `Status`](#vw_coverage).
+- **Trate os valores em reais como daquela data.** `NetAssetValue` e `MarketValue` não servem como o patrimônio de hoje: o SPUB11 aparece com os R$ 13,7 milhões de julho e em novembro tinha R$ 0,5 milhão. O que explica o fundo é o peso.
 - **No ETF, leve o usuário à página do próprio ETF**, onde a CVM obriga a manter a carteira do dia. O endereço não está nos arquivos da CVM: ele precisa vir do seu cadastro.
 - **Aceite que a data volte.** Se a gestora oculta uma carteira já publicada, ou a troca por outra com erro, as views voltam ao último mês bom.
 - **Use `Presentation`.** Em alguns ETFs a lista de ativos não explica o produto, e mostrá-la sozinha engana. A tabela abaixo diz o que escrever em cada caso.
@@ -32,7 +33,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 | `Holdings` | A lista de ativos explica o fundo | A lista, com a data |
 | `SingleAsset` | Um ativo só tem 90% ou mais do dinheiro. É o caso do IVVB11, que compra um ETF nos Estados Unidos | "Este ETF investe em iShares Core SP500", com o nome que está em `SortOrder = 1`. Alguns nomes não dizem nada ao cliente, como "CME Ind USD" no QBTC11: é o que a gestora escreveu, e a CVM não tem outro. Nesses, use a descrição do ETF no seu cadastro |
 | `Futures` | O ETF inteiro ou uma parte dele está em contratos futuros, que não têm peso na lista. O dinheiro fica em Tesouro Selic e operação compromissada, como garantia. O OURO11 é todo assim; o BITC11, uns 40% | "Este ETF usa contratos futuros, que não têm peso na lista. O Tesouro Selic e a operação compromissada são a garantia deles", e o nome dos futuros |
-| `Unidentified` | Mais de 20% do dinheiro está em ativos que o arquivo não diz quais são. No AURO11, a gestora escreveu "82" no lugar do nome | "A gestora não informou à CVM quais são os ativos". Não mostre a lista, que só repete "nome não informado" |
+| `Unidentified` | Mais de 20% do dinheiro está em ativos que o arquivo não diz quais são. No AURO11, a gestora escreveu "82" no lugar do nome | "A gestora não informou à CVM quais são os ativos". Não mostre a lista, que só repete "nome não informado" ou "debênture não identificada" |
 
 ## `vw_CurrentPortfolio`
 
