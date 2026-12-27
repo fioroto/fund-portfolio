@@ -1,0 +1,21 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "ingestion.name" . }}
+  labels:
+    {{- include "ingestion.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  timeZone: {{ .Values.timeZone }}
+  suspend: {{ .Values.suspend }}
+  concurrencyPolicy: Forbid
+  # When the cluster is down at the scheduled time, it still runs up to six hours later.
+  startingDeadlineSeconds: 21600
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        {{- include "ingestion.podTemplate" (dict "root" . "command" "ingest" "serviceAccount" (include "ingestion.name" .)) | nindent 8 }}

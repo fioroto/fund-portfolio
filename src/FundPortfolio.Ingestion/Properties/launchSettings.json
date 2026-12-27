@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "FundPortfolio.Ingestion": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Compile Include="$(MSBuildThisFileDirectory)Support\**\*.cs" LinkBase="Support" />
+    <None Include="$(MSBuildThisFileDirectory)Excerpts\**\*" LinkBase="Excerpts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
