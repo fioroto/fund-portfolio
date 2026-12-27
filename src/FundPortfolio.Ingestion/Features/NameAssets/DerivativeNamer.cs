@@ -86,6 +86,7 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
             AssetCode = code,
             Isin = said.MostCommon(declaration => declaration.Isin),
             MaturityDate = key.MaturityDate,
+            IsIdentified = name is not null,
         };
     }
 
@@ -117,7 +118,7 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
         var name = FutureUnderlyings.TryGetValue(contract, out var underlying)
             ? $"de {underlying}"
             : text is null ? "não identificado" : FreeText.ToName(text);
-        return new NamedAsset(key, AssetType.Future, $"Futuro {name}") { AssetCode = code };
+        return new NamedAsset(key, AssetType.Future, $"Futuro {name}") { AssetCode = code, IsIdentified = text is not null };
     }
 
     public NamedAsset NameForward(AssetKey key, Declarations said)
@@ -131,16 +132,21 @@ internal sealed partial class DerivativeNamer(CompanyDirectory companies, FundDi
             name is null ? null : Wording.Join(code, "operação a termo"))
         {
             AssetCode = code,
+            IsIdentified = name is not null,
         };
     }
 
     public static NamedAsset NameSwap(AssetKey key, Declarations said)
     {
         var sides = said.MostCommon(declaration => declaration.DeclaredName)?.Split(" X ", StringSplitOptions.TrimEntries) ?? [];
+        var isIdentified = sides.Any(side => side != OtherIndex);
         return new NamedAsset(
             key,
             AssetType.Swap,
-            sides.All(side => side == OtherIndex) ? "Swap" : $"Swap {string.Join(" x ", sides.Select(side => SwapIndexes.GetValueOrDefault(side, side)))}");
+            isIdentified ? $"Swap {string.Join(" x ", sides.Select(side => SwapIndexes.GetValueOrDefault(side, side)))}" : "Swap")
+        {
+            IsIdentified = isIdentified,
+        };
     }
 
     /// <summary>

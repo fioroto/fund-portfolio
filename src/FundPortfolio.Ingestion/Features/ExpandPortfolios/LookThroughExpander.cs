@@ -83,9 +83,9 @@ internal sealed class LookThroughExpander
         else if (holding.AssetKey.IsFuture)
         {
             // What enters the sum is the adjustment of the day, paid in cash on the next one. Its weight would pass for
-            // the size of the position. A future without quantity was closed during the month.
+            // the size of the position.
             Add(AssetKey.NetCash, isDerivative: false, value, quantity: null);
-            if (holding.Quantity is not null)
+            if (holding.IsOpenFuture)
             {
                 Add(holding.AssetKey, isDerivative: true, value: 0, quantity);
             }
@@ -145,7 +145,7 @@ internal sealed class LookThroughExpander
             _hiddenUntil,
             undetailed,
             Percentage(_unavailable),
-            PresentationSelector.Select(holdings, _portfolio.IsEtf, _options),
+            PresentationSelector.Select(_portfolio, holdings, _month.UnidentifiedAssets, _options),
             reachedMaxDepth,
             holdings);
     }

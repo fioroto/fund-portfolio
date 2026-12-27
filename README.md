@@ -120,7 +120,8 @@ Cada chave pode vir de variável de ambiente, com `__` no lugar de `:`. O chart 
 | `ImportPortfolios:MaxMispriced` | 0,50 | Parte máxima do patrimônio em ações com preço diferente do dos outros fundos. Acima disso, a carteira é recusada |
 | `ExpandPortfolios:MaxHidden` | 0,20 | Acima disso, o fundo de dentro não é aberto |
 | `ExpandPortfolios:MaxDepth` | 20 | Níveis de fundo dentro de fundo |
-| `ExpandPortfolios:MinEtfGuarantee` | 0,15 | No ETF com futuros e a partir desta parte em Tesouro Selic e compromissada, `Presentation` é `Futures`. Quem só aplica a sobra de caixa não passa de 4% |
+| `ExpandPortfolios:MaxUnidentified` | 0,20 | Acima desta parte em ativos que o arquivo não diz quais são, `Presentation` é `Unidentified` |
+| `ExpandPortfolios:MinEtfGuarantee` | 0,15 | No ETF com futuros próprios e a partir desta parte em Tesouro Selic e compromissada, `Presentation` é `Futures`. Quem só aplica a sobra de caixa não passa de 4% |
 | `ExpandPortfolios:MinFundGuarantee` | 0,80 | O mesmo, para os outros fundos, que também compram Tesouro Selic pelo rendimento |
 | `ExpandPortfolios:MinSingleAsset` | 0,90 | A partir desta parte em um ativo só, `Presentation` é `SingleAsset` |
 | `PublishPortfolios:MaxUnavailable` | 0,20 | Parte oculta máxima de uma carteira publicada |

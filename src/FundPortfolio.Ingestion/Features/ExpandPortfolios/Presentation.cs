@@ -11,4 +11,7 @@ internal enum Presentation
 
     /// <summary>Futures, for all of the fund or for part of it. They have no weight, and the list shows the money that guarantees them.</summary>
     Futures,
+
+    /// <summary>Nothing: the file does not say which assets these are.</summary>
+    Unidentified,
 }

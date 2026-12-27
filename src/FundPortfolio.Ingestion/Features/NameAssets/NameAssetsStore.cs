@@ -24,7 +24,8 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
         .Column("Sector", asset => asset.Sector)
         .Column("MaturityDate", asset => asset.MaturityDate)
         .Column("Country", asset => asset.Country)
-        .Column("HeldFundCnpj", asset => asset.HeldFundCnpj);
+        .Column("HeldFundCnpj", asset => asset.HeldFundCnpj)
+        .Column("IsIdentified", asset => asset.IsIdentified);
 
     public async Task<NamingInput> ReadAsync(CancellationToken cancellationToken)
     {
@@ -75,7 +76,7 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
             """
-            select top 0 AssetKey, AssetType, AssetCode, Isin, AssetName, AssetDescription, Issuer, Sector, MaturityDate, Country, HeldFundCnpj
+            select top 0 AssetKey, AssetType, AssetCode, Isin, AssetName, AssetDescription, Issuer, Sector, MaturityDate, Country, HeldFundCnpj, IsIdentified
             into #Asset
             from portfolio.Asset;
             """,
@@ -89,17 +90,19 @@ internal sealed class NameAssetsStore(SqlConnectionFactory connections)
                 -- Without the binary comparison, a name that only changes its capital letters would never change here.
                 select source.AssetType, source.AssetCode, source.Isin, source.AssetName collate Latin1_General_100_BIN2,
                     source.AssetDescription collate Latin1_General_100_BIN2, source.Issuer collate Latin1_General_100_BIN2,
-                    source.Sector collate Latin1_General_100_BIN2, source.MaturityDate, source.Country collate Latin1_General_100_BIN2, source.HeldFundCnpj
+                    source.Sector collate Latin1_General_100_BIN2, source.MaturityDate, source.Country collate Latin1_General_100_BIN2, source.HeldFundCnpj,
+                    source.IsIdentified
                 except
                 select target.AssetType, target.AssetCode, target.Isin, target.AssetName, target.AssetDescription, target.Issuer,
-                    target.Sector, target.MaturityDate, target.Country, target.HeldFundCnpj)
+                    target.Sector, target.MaturityDate, target.Country, target.HeldFundCnpj, target.IsIdentified)
                 then update set AssetType = source.AssetType, AssetCode = source.AssetCode, Isin = source.Isin, AssetName = source.AssetName,
                     AssetDescription = source.AssetDescription, Issuer = source.Issuer, Sector = source.Sector, MaturityDate = source.MaturityDate,
-                    Country = source.Country, HeldFundCnpj = source.HeldFundCnpj, UpdatedAt = sysutcdatetime()
+                    Country = source.Country, HeldFundCnpj = source.HeldFundCnpj, IsIdentified = source.IsIdentified, UpdatedAt = sysutcdatetime()
             when not matched by target
-                then insert (AssetKey, AssetType, AssetCode, Isin, AssetName, AssetDescription, Issuer, Sector, MaturityDate, Country, HeldFundCnpj)
+                then insert (AssetKey, AssetType, AssetCode, Isin, AssetName, AssetDescription, Issuer, Sector, MaturityDate, Country, HeldFundCnpj,
+                    IsIdentified)
                 values (source.AssetKey, source.AssetType, source.AssetCode, source.Isin, source.AssetName, source.AssetDescription, source.Issuer,
-                    source.Sector, source.MaturityDate, source.Country, source.HeldFundCnpj);
+                    source.Sector, source.MaturityDate, source.Country, source.HeldFundCnpj, source.IsIdentified);
             """;
         var changed = await connection.ExecuteAsync(new CommandDefinition(Sql, transaction: transaction, cancellationToken: cancellationToken));
         await transaction.CommitAsync(cancellationToken);

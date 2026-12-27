@@ -31,6 +31,24 @@ public sealed class PublishPortfoliosTests(Containers containers)
         Assert.Equal(["09215250000113"], await system.QueryAsync<string>(Largest.Replace("{0}", "vw_LookThroughHolding", StringComparison.Ordinal), feeder));
     }
 
+    /// <summary>Some managers write a number and the broker in the place of the name, and nothing else says what the asset is.</summary>
+    [Fact]
+    public async Task The_api_knows_when_the_file_does_not_say_which_assets_these_are()
+    {
+        var system = await CreateAsync(CdaExcerpt.Ivvb11);
+        await system.UseRoleAsync("ingestion_writer");
+        system.Cvm.Publish(November, CdaExcerpt.Load()
+            .Replace(";9000032;;2014-04-28;;;ISHARES CORE SP500;", ";82;;2014-04-28;;;BROKERNAMECU;")
+            .ToZip());
+
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["Unidentified"], await system.QueryAsync<string>("select Presentation from pub.vw_CurrentPortfolio;"));
+
+        system.Cvm.Publish(November, CdaExcerpt.Load().ToZip());
+        Assert.True(await system.RunAsync("ingest"));
+        Assert.Equal(["SingleAsset"], await system.QueryAsync<string>("select Presentation from pub.vw_CurrentPortfolio;"));
+    }
+
     [Fact]
     public async Task Running_again_does_not_publish_again()
     {

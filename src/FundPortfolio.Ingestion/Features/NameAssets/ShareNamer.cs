@@ -84,6 +84,6 @@ internal sealed class ShareNamer(CompanyDirectory companies, FundDirectory funds
         var company = companies.FindByCnpj(said.MostCommon(declaration => declaration.IssuerCnpj)) ?? companies.FindByName(text);
         return company is not null
             ? new NamedAsset(key, said.Type, company.Name, Wording.Join(text, kind)) { Issuer = company.Name, Sector = company.Sector }
-            : new NamedAsset(key, said.Type, text is null ? "Não identificado" : FreeText.ToName(text), Wording.Join(kind));
+            : new NamedAsset(key, said.Type, text is null ? "Não identificado" : FreeText.ToName(text), Wording.Join(kind)) { IsIdentified = text is not null };
     }
 }

@@ -32,6 +32,7 @@ internal sealed class CreditNamer(CompanyDirectory companies)
             Isin = isin,
             Issuer = issuer,
             MaturityDate = maturityDate,
+            IsIdentified = (issuer ?? code) is not null,
         };
     }
 
@@ -52,6 +53,7 @@ internal sealed class CreditNamer(CompanyDirectory companies)
         {
             Issuer = issuer,
             MaturityDate = maturityDate,
+            IsIdentified = issuer is not null,
         };
     }
 

@@ -97,14 +97,19 @@ internal sealed class AssetNameBuilder
         _ => null,
     };
 
-    private NamedAsset NameFundWithoutCnpj(AssetKey key, Declarations said) =>
-        said.MostCommon(declaration => declaration.AssetCode) is not null
-            ? _shares.Name(key, said)
-            : new NamedAsset(
-                key,
-                AssetType.Fund,
-                said.Latest(declaration => declaration.DeclaredName) is { } name ? FundName.WithoutLegalPart(name) : "Fundo não identificado",
-                "Cota de fundo");
+    private NamedAsset NameFundWithoutCnpj(AssetKey key, Declarations said)
+    {
+        if (said.MostCommon(declaration => declaration.AssetCode) is not null)
+        {
+            return _shares.Name(key, said);
+        }
+
+        var name = said.Latest(declaration => declaration.DeclaredName);
+        return new NamedAsset(key, AssetType.Fund, name is null ? "Fundo não identificado" : FundName.WithoutLegalPart(name), "Cota de fundo")
+        {
+            IsIdentified = name is not null,
+        };
+    }
 
     /// <summary>What managers file under "others". A single word, such as "DEBENTURE", needs the issuer to mean something.</summary>
     private NamedAsset NameOther(AssetKey key, Declarations said)
@@ -120,6 +125,7 @@ internal sealed class AssetNameBuilder
         return new NamedAsset(key, AssetType.Other, name, issuer is null || name.Contains(issuer, StringComparison.Ordinal) ? "Outros ativos" : issuer)
         {
             Issuer = issuer,
+            IsIdentified = (text ?? issuer) is not null,
         };
     }
 }

@@ -8,4 +8,6 @@ namespace FundPortfolio.Ingestion.Features.ExpandPortfolios;
 /// Funds that delivered in the two months before and not in this one yet. A single month says little: FIPs and FIDCs
 /// deliver once per quarter.
 /// </param>
-internal sealed record StoredMonth(IReadOnlyDictionary<Cnpj, StoredPortfolio> Portfolios, IReadOnlySet<Cnpj> LateFunds);
+/// <param name="UnidentifiedAssets">Assets of any month of which the files say neither the name nor the issuer.</param>
+internal sealed record StoredMonth(
+    IReadOnlyDictionary<Cnpj, StoredPortfolio> Portfolios, IReadOnlySet<Cnpj> LateFunds, IReadOnlySet<AssetKey> UnidentifiedAssets);

@@ -27,6 +27,7 @@ internal static partial class ForeignNamer
             AssetCode = ticker,
             MaturityDate = key.MaturityDate,
             Country = said.MostCommon(declaration => declaration.Country) is { } country ? TitleCase.Apply(country) : null,
+            IsIdentified = (name ?? ticker) is not null,
         };
     }
 

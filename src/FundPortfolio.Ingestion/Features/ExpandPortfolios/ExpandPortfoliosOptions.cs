@@ -25,6 +25,10 @@ internal sealed class ExpandPortfoliosOptions
     [Range(0, 1)]
     public decimal MinSingleAsset { get; set; } = 0.90m;
 
+    /// <summary>With more than this fraction in assets that the file does not identify, nothing explains the fund.</summary>
+    [Range(0, 1)]
+    public decimal MaxUnidentified { get; set; } = 0.20m;
+
     /// <summary>
     /// How many funds inside funds are opened in a row. Far above what exists, it only stops funds that invest in
     /// each other.

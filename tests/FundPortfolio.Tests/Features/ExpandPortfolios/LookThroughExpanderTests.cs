@@ -16,6 +16,7 @@ public sealed class LookThroughExpanderTests
 
     private readonly Dictionary<Cnpj, StoredPortfolio> _portfolios = [];
     private readonly HashSet<Cnpj> _lateFunds = [];
+    private readonly HashSet<AssetKey> _unidentifiedAssets = [];
     private readonly ExpandPortfoliosOptions _options = new();
 
     [Fact]
@@ -232,6 +233,18 @@ public sealed class LookThroughExpanderTests
     }
 
     [Fact]
+    public void An_unidentified_asset_counts_wherever_it_is()
+    {
+        Add(Fund, 1_000, Quota(Master, 500), Asset(Vale, 500));
+        Add(Master, 1_000, Asset(Petrobras, 1_000));
+        Assert.Equal(Presentation.Holdings, Expand().Presentation);
+
+        _unidentifiedAssets.Add(Petrobras);
+
+        Assert.Equal(Presentation.Unidentified, Expand().Presentation);
+    }
+
+    [Fact]
     public void The_hash_changes_only_with_the_content()
     {
         Add(Fund, 1_000, Quota(Master, 1_000));
@@ -243,7 +256,7 @@ public sealed class LookThroughExpanderTests
         Assert.NotEqual(hash, Expand().ComputeContentHash());
     }
 
-    private LookThroughPortfolio Expand() => LookThroughExpander.Expand(Fund, new StoredMonth(_portfolios, _lateFunds), _options);
+    private LookThroughPortfolio Expand() => LookThroughExpander.Expand(Fund, new StoredMonth(_portfolios, _lateFunds, _unidentifiedAssets), _options);
 
     private static IEnumerable<(AssetKey AssetKey, decimal? Weight, decimal MarketValue)> Lines(LookThroughPortfolio portfolio) =>
         portfolio.Holdings.Select(holding => (holding.AssetKey, holding.Weight, holding.MarketValue));

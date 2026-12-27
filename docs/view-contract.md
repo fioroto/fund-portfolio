@@ -32,6 +32,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 | `Holdings` | A lista de ativos explica o fundo | A lista, com a data |
 | `SingleAsset` | Um ativo só tem 90% ou mais do dinheiro. É o caso do IVVB11, que compra um ETF nos Estados Unidos | "Este ETF investe em iShares Core SP500", com o nome que está em `SortOrder = 1`. Alguns nomes não dizem nada ao cliente, como "CME Ind USD" no QBTC11: é o que a gestora escreveu, e a CVM não tem outro. Nesses, use a descrição do ETF no seu cadastro |
 | `Futures` | O ETF inteiro ou uma parte dele está em contratos futuros, que não têm peso na lista. O dinheiro fica em Tesouro Selic e operação compromissada, como garantia. O OURO11 é todo assim; o BITC11, uns 40% | "Este ETF usa contratos futuros, que não têm peso na lista. O Tesouro Selic e a operação compromissada são a garantia deles", e o nome dos futuros |
+| `Unidentified` | Mais de 20% do dinheiro está em ativos que o arquivo não diz quais são. No AURO11, a gestora escreveu "82" no lugar do nome | "A gestora não informou à CVM quais são os ativos". Não mostre a lista, que só repete "nome não informado" |
 
 ## `vw_CurrentPortfolio`
 
@@ -46,7 +47,7 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 | `UndetailedPercentage` | `decimal(19,6)` | O que falta para 100. Costuma ser menos de 0,5. Pode ser negativo |
 | `AssetCount` | `int` | Linhas em `vw_LookThroughHolding` |
 | `PublishedAt` | `datetime2` | Quando esta carteira passou a valer, em UTC |
-| `Presentation` | `varchar(12)` | O que explica o fundo ao investidor: `Holdings`, `SingleAsset` ou `Futures` |
+| `Presentation` | `varchar(12)` | O que explica o fundo ao investidor: `Holdings`, `SingleAsset`, `Futures` ou `Unidentified` |
 | `DisplayUntil` | `date` | Último dia na tela, em UTC. Depois dele, o fundo sai das views, mesmo que o programa tenha parado de rodar |
 
 ## `vw_LookThroughHolding`, `vw_DeclaredHolding` e `vw_HoldingHistory`

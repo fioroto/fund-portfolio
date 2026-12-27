@@ -19,4 +19,7 @@ internal sealed record NamedAsset(AssetKey AssetKey, AssetType AssetType, string
     public string? Country { get; init; }
 
     public Cnpj? HeldFundCnpj { get; init; }
+
+    /// <summary>False when the file says neither the name of the asset nor who issued it.</summary>
+    public bool IsIdentified { get; init; } = true;
 }

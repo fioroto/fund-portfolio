@@ -296,6 +296,29 @@ public sealed class AssetNameBuilderTests
         Assert.Equal((name, description), (asset.AssetName, asset.AssetDescription));
     }
 
+    /// <summary>Seven ETFs have all of their money in a line that says 82, and another has 66 debentures without code or issuer.</summary>
+    [Theory]
+    [InlineData(nameof(AssetType.Stock), "Não identificado")]
+    [InlineData(nameof(AssetType.Fund), "Fundo não identificado")]
+    [InlineData(nameof(AssetType.Foreign), "Ativo no exterior")]
+    [InlineData(nameof(AssetType.Debenture), "Debênture não identificada")]
+    [InlineData(nameof(AssetType.BankDeposit), "Título bancário")]
+    [InlineData(nameof(AssetType.PrivateCredit), "Título de crédito")]
+    [InlineData(nameof(AssetType.Option), "Opção")]
+    [InlineData(nameof(AssetType.Future), "Futuro não identificado")]
+    [InlineData(nameof(AssetType.Forward), "Operação a termo")]
+    [InlineData(nameof(AssetType.Swap), "Swap")]
+    [InlineData(nameof(AssetType.Other), "Não identificado")]
+    public void An_asset_is_not_identified_when_the_file_says_neither_its_name_nor_its_issuer(string type, string name)
+    {
+        var unknown = Say(AssetKey.Create("UNKNOWN", "82"), Enum.Parse<AssetType>(type), code: null);
+
+        var asset = Build(unknown);
+
+        Assert.Equal((name, false), (asset.AssetName, asset.IsIdentified));
+        Assert.True(Build(unknown with { DeclaredName = "PETROBRAS", IssuerCnpj = Petrobras }).IsIdentified);
+    }
+
     [Fact]
     public void Cash_and_repos_have_a_single_line_in_every_fund() => Assert.Equal(
         ["Operação compromissada", "Caixa", "Valores a receber", "Valores a pagar", "Outras obrigações", "Caixa e valores a liquidar"],

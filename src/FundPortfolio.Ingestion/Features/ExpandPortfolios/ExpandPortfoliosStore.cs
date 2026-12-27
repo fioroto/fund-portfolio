@@ -66,6 +66,8 @@ internal sealed class ExpandPortfoliosStore(SqlConnectionFactory connections)
             select Cnpj from portfolio.Portfolio where ReferenceDate = eomonth(@referenceDate, -2)
             except
             select Cnpj from portfolio.Portfolio where ReferenceDate = @referenceDate;
+
+            select AssetKey from portfolio.Asset where IsIdentified = 0;
             """;
         await using var connection = await connections.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(new CommandDefinition(Sql, new { referenceDate }, cancellationToken: cancellationToken));
@@ -73,7 +75,8 @@ internal sealed class ExpandPortfoliosStore(SqlConnectionFactory connections)
         var portfolios = await results.ReadAsync<StoredPortfolio>();
         return new StoredMonth(
             portfolios.ToDictionary(portfolio => portfolio.Cnpj, portfolio => portfolio with { Holdings = [.. holdings[portfolio.PortfolioId]] }),
-            (await results.ReadAsync<Shared.Cnpj>()).ToHashSet());
+            (await results.ReadAsync<Shared.Cnpj>()).ToHashSet(),
+            (await results.ReadAsync<Shared.AssetKey>()).ToHashSet());
     }
 
     /// <summary>Stores the portfolios that are not equal to the last ones stored and returns how many they were.</summary>
