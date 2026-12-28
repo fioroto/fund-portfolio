@@ -8,7 +8,7 @@ No arquivo da CVM, o BOVA11 tem duas linhas de `BBAS3`, uma das ações em carte
 |---|---|---|---|
 | Banco do Brasil | BBAS3, ação ordinária | Bancos | 1,874499 |
 
-O que a API lê está em [docs/view-contract.md](docs/view-contract.md).
+O que a API lê está em [docs/view-contract.md](docs/view-contract.md). O caminho da carteira, da CVM até a API, está desenhado em [docs/import-flow.md](docs/import-flow.md).
 
 ## Como funciona
 
@@ -23,7 +23,7 @@ O que a API lê está em [docs/view-contract.md](docs/view-contract.md).
 | `ExpandPortfolios` | Troca a cota de um fundo pelo que há dentro dele e diz como mostrar o resultado | `LookThroughPortfolio`, `LookThroughHolding` |
 | `PublishPortfolios` | Escolhe a carteira que a API mostra e até que dia | `Publication` |
 
-A sétima, `MigrateDatabase`, cria as tabelas e views e só roda na instalação.
+A sétima, `MigrateDatabase`, cria e atualiza as tabelas e views. Ela roda antes de cada instalação ou atualização do programa, não todo dia.
 
 - **Uma fatia não chama outra:** lê as tabelas que as anteriores gravaram. Se uma falha, as seguintes rodam com o que já está no banco, e o programa termina com erro.
 - **Rodar de novo não muda nada.** Cada execução compara o que a CVM tem com o que já foi gravado. Se um dia falhar, o seguinte recupera. Um fundo novo na lista ganha os últimos 12 meses.
@@ -138,6 +138,7 @@ Os limites vão de 0 a 1 e usam ponto: `0.05`.
 3. Inclua as duas linhas dela em `IngestionApplication.cs`: o registro e a posição na ordem.
 4. Se precisar de tabela, crie um script com o próximo número em `MigrateDatabase/Scripts`. Script numerado roda uma vez, então não mude um que já foi para produção. Os que começam com `R` descrevem views e rodam em toda migração.
 5. Escreva os testes na mesma pasta em `tests/`: a regra, com um trecho real do arquivo; a fatia, com o banco em contêiner.
+6. Atualize o desenho e as tabelas em [docs/import-flow.md](docs/import-flow.md).
 
 Um teste falha se uma fatia usar código de outra, se `Shared/` usar código de uma fatia ou se uma regra tocar em banco, Blob ou rede. Regra de negócio não entra em `Shared/`.
 
