@@ -162,7 +162,7 @@ ruff check . && ruff format --check . && mypy && pytest
    alter role portfolio_reader add member [<identidade de quem alimenta a tela>];
    ```
 
-7. **Endereço.** O chart cria só o Service `fund-portfolio-api`, na porta 80 do cluster. Leve até ele o gateway da empresa, com HTTPS, e libere só a máquina do script.
+7. **Endereço.** O chart cria só o Service `fund-portfolio-api`, na porta 80 do cluster. Leve até ele o gateway da empresa, com HTTPS, e libere só a máquina do script. O gateway precisa aceitar corpos de 2 MB: na lista de teste, uma em cada oito carteiras passa de 128 KB, o padrão do [WAF do Application Gateway](https://learn.microsoft.com/en-us/troubleshoot/azure/application-gateway/http-response-codes), e a maior tem 1,1 MB, acima do padrão do [ingress-nginx](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/), que é 1 MB.
 
 Se a tabela da lista estiver em outro banco, ou em um schema que não é do `dbo`, dê `select` nela às três identidades: migração, API e tela. No Azure SQL Database, a tabela precisa estar no mesmo banco.
 

@@ -44,6 +44,23 @@ def test_an_answer_that_will_not_change_is_not_asked_for_again(http: HttpClient,
     assert (response.status, response.is_success) == (status, False)
 
 
+def test_a_redirect_is_only_followed_when_asked_to(http: HttpClient, serve: Serve) -> None:
+    """The token would go along, to a server that should not have it."""
+    visits: list[Request] = []
+
+    def answer(request: Request) -> Answer:
+        visits.append(request)
+        return Answer(200, b"another server")
+
+    another = serve(answer)
+    address = serve(lambda _: Answer(302, b"Moved", {"Location": f"{another}/login"}))
+
+    response = http.send("GET", address, {"Authorization": "Bearer x"})
+    assert (response.status, response.describe(), visits) == (302, f"status 302, to {another}/login. Moved", [])
+
+    assert http.send("GET", address, {}, follow_redirects=True).body == b"another server"
+
+
 @pytest.mark.parametrize("problem", [Answer(503), Answer(429), Answer(200, b"the whole content", is_cut=True)])
 def test_tries_again_when_the_server_fails_or_the_transfer_is_cut(
     http: HttpClient, serve: Serve, problem: Answer

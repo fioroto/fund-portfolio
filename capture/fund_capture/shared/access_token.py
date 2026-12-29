@@ -1,6 +1,5 @@
 """Access to the API: the client credentials flow of OAuth 2, for a program and not for a person."""
 
-import json
 import math
 import time
 from dataclasses import dataclass, field
@@ -51,8 +50,8 @@ class AccessToken:
             {"Content-Type": "application/x-www-form-urlencoded"},
             urlencode(form).encode(),
         )
-        if not response.is_success:
+        answer = response.read_json()
+        if not response.is_success or answer is None:
             raise RefusedError(f"The access to the API was refused: {response.describe()}")
-        answer = json.loads(response.body)
         self._value = answer["access_token"]
         self._renew_at = asked_at + float(answer["expires_in"]) * _USABLE_SHARE

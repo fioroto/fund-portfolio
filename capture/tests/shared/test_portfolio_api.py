@@ -7,6 +7,7 @@ from fund_capture.shared.http_client import HttpClient, RefusedError
 from fund_capture.shared.model import ListedFund
 from fund_capture.shared.portfolio_api import PortfolioApi, RegisteredPortfolio
 from tests.support.fake_api import TOKEN, FakeApi
+from tests.support.local_server import Answer, LocalServer
 
 BOVA11 = Cnpj("10406511000161")
 NOVEMBER = date(2026, 11, 30)
@@ -55,6 +56,19 @@ def test_says_what_the_api_refused_and_why(api: FakeApi, client: PortfolioApi) -
         match=r"^The API refused PUT /funds/10406511000161/portfolios/2026-11-30: status 400\. .*FundName is too long",
     ):
         client.register(BOVA11, NOVEMBER, {})
+
+
+def test_the_page_of_a_gateway_is_not_an_answer_of_the_api(http: HttpClient) -> None:
+    """Some firewalls block a request with the status 200. Taken for a success, the portfolio would never get there."""
+    with LocalServer(lambda _: Answer(200, b"<h1>Request rejected</h1>")) as gateway:
+        client = PortfolioApi(http, gateway.address, lambda: TOKEN)
+
+        with pytest.raises(RefusedError, match=r"GET /funds: status 200\. <h1>Request rejected</h1>"):
+            client.read_funds()
+        with pytest.raises(RefusedError, match=r"GET /portfolios: status 200\. <h1>Request rejected</h1>"):
+            client.read_registered()
+        with pytest.raises(RefusedError, match=r"PUT /funds/.*: status 200\. <h1>Request rejected</h1>"):
+            client.register(BOVA11, NOVEMBER, {})
 
 
 def test_a_wrong_token_is_refused(http: HttpClient, api_address: str) -> None:

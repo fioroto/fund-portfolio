@@ -8,6 +8,7 @@ from fund_capture.shared.cvm_files import InvalidFileError
 from fund_capture.shared.file_store import FileStore
 from fund_capture.shared.http_client import HttpClient
 from tests.support.fake_cvm import FakeCvm
+from tests.support.local_server import Answer, LocalServer
 
 TODAY = date(2026, 12, 25)
 OLDEST, PREVIOUS, NEWEST = "cda_fi_202510.zip", "cda_fi_202610.zip", "cda_fi_202611.zip"
@@ -47,6 +48,15 @@ def test_downloads_everything_once_and_then_only_what_changed(download: Download
     assert download.run() == []
     assert cvm.sent == [NEWEST]
     assert download.read(NEWEST) == b"second version"
+
+
+def test_follows_cvm_when_the_files_change_address(
+    http: HttpClient, download: Download, cvm: FakeCvm, cvm_address: str
+) -> None:
+    with LocalServer(lambda request: Answer(301, headers={"Location": cvm_address + request.path[1:]})) as old:
+        assert download_source_files(http, f"{old.address}/", download.store, TODAY) == []
+
+    assert len(cvm.sent) == FILE_COUNT
 
 
 def test_tries_again_when_the_transfer_is_cut_or_the_server_fails(download: Download, cvm: FakeCvm) -> None:

@@ -50,7 +50,8 @@ def download_source_files(http: HttpClient, base_address: str, store: FileStore,
 def _download(http: HttpClient, base_address: str, store: FileStore, file: SourceFile) -> str | None:
     etag = store.find_etag(file.name)
     path = f"{file.folder}/{file.name}"
-    response = http.send("GET", base_address + path, {"If-None-Match": etag} if etag else {})
+    headers = {"If-None-Match": etag} if etag else {}
+    response = http.send("GET", base_address + path, headers, follow_redirects=True)
     if response.is_success:
         store.save(file.name, response.body, response.etag)
         _log.info("%s: new version, with %.1f MB.", file.name, len(response.body) / 1e6)
