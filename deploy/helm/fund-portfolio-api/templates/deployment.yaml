@@ -1,0 +1,14 @@
+{{- $api := dict "root" . "component" "api" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "api.name" . }}
+  labels:
+    {{- include "api.labels" $api | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "api.selectorLabels" $api | nindent 6 }}
+  template:
+    {{- include "api.podTemplate" $api | nindent 4 }}

@@ -1,0 +1,781 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Fund portfolios",
+    "version": "v1"
+  },
+  "paths": {
+    "/funds": {
+      "get": {
+        "tags": [
+          "Portfolios"
+        ],
+        "summary": "The funds whose portfolios are captured",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListedFund"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/portfolios": {
+      "get": {
+        "tags": [
+          "Portfolios"
+        ],
+        "summary": "What is registered, without the figures",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegisteredPortfolio"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/funds/{cnpj}/portfolios/{referenceDate}": {
+      "get": {
+        "tags": [
+          "Portfolios"
+        ],
+        "summary": "The portfolio of a fund in a month",
+        "parameters": [
+          {
+            "name": "cnpj",
+            "in": "path",
+            "description": "CNPJ without punctuation.",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "referenceDate",
+            "in": "path",
+            "description": "The last day of the month, such as 2026-11-30.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portfolio"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Portfolios"
+        ],
+        "summary": "Creates or replaces the portfolio of a fund in a month",
+        "parameters": [
+          {
+            "name": "cnpj",
+            "in": "path",
+            "description": "CNPJ without punctuation.",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "referenceDate",
+            "in": "path",
+            "description": "The last day of the month, such as 2026-11-30.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Portfolio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created"
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Portfolios"
+        ],
+        "summary": "Removes the portfolio of a fund in a month",
+        "parameters": [
+          {
+            "name": "cnpj",
+            "in": "path",
+            "description": "CNPJ without punctuation.",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "referenceDate",
+            "in": "path",
+            "description": "The last day of the month, such as 2026-11-30.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AssetType": {
+        "enum": [
+          "Stock",
+          "Unit",
+          "Bdr",
+          "SubscriptionRight",
+          "Etf",
+          "Fund",
+          "Foreign",
+          "GovernmentBond",
+          "Repo",
+          "Debenture",
+          "BankDeposit",
+          "PrivateCredit",
+          "Option",
+          "Future",
+          "Swap",
+          "Forward",
+          "Cash",
+          "Receivable",
+          "Payable",
+          "Other"
+        ],
+        "description": "What an asset is."
+      },
+      "BlockReason": {
+        "enum": [
+          "Hidden",
+          "Rejected",
+          "NotDelivered"
+        ]
+      },
+      "Holding": {
+        "required": [
+          "holdingKind",
+          "assetType",
+          "assetName",
+          "marketValue"
+        ],
+        "type": "object",
+        "properties": {
+          "holdingKind": {
+            "$ref": "#/components/schemas/HoldingKind"
+          },
+          "assetType": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "assetCode": {
+            "maxLength": 60,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isin": {
+            "maxLength": 12,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assetName": {
+            "maxLength": 250,
+            "type": "string",
+            "description": "The main text of the line, such as \"Banco do Brasil\"."
+          },
+          "assetDescription": {
+            "maxLength": 250,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The smaller text of the line, such as \"BBAS3, ação ordinária\"."
+          },
+          "issuer": {
+            "maxLength": 150,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sector": {
+            "maxLength": 100,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "maturityDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "country": {
+            "maxLength": 60,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heldFundCnpj": {
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The fund behind the quota."
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "marketValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "In reais. Negative for a liability.",
+            "format": "double"
+          },
+          "weight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "Percentage of the net asset value, from 0 to 100. Null for a derivative.",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false,
+        "description": "One line of the screen."
+      },
+      "HoldingKind": {
+        "enum": [
+          "Asset",
+          "Liability",
+          "Derivative"
+        ],
+        "description": "How an asset enters the portfolio."
+      },
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListedFund": {
+        "required": [
+          "cnpj",
+          "ticker",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "cnpj": {
+            "type": "string"
+          },
+          "ticker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Portfolio": {
+        "required": [
+          "fundName",
+          "isReleased",
+          "sourceFile",
+          "scriptVersion",
+          "contentHash"
+        ],
+        "type": "object",
+        "properties": {
+          "fundName": {
+            "maxLength": 250,
+            "type": "string"
+          },
+          "isReleased": {
+            "type": "boolean",
+            "description": "Whether the screen may show it."
+          },
+          "blockReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BlockReason"
+              }
+            ]
+          },
+          "blockDetail": {
+            "maxLength": 250,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "netAssetValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "In reais, on the day of the portfolio.",
+            "format": "double"
+          },
+          "hiddenPercentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "What the manager hides, from 0 to 100.",
+            "format": "double"
+          },
+          "undetailedPercentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "What is missing for the sum to reach 100.",
+            "format": "double"
+          },
+          "hiddenUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When what is hidden becomes visible.",
+            "format": "date"
+          },
+          "presentation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Presentation"
+              }
+            ]
+          },
+          "displayUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The last day on the screen.",
+            "format": "date"
+          },
+          "sourceFile": {
+            "maxLength": 100,
+            "type": "string",
+            "description": "The file that it came from."
+          },
+          "scriptVersion": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "contentHash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string",
+            "description": "SHA-256 of the content. It tells who registers whether anything changed."
+          },
+          "holdings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Holding"
+            },
+            "description": "In the order of the screen."
+          }
+        },
+        "additionalProperties": false,
+        "description": "The portfolio of a fund in a month when it is released, or why it is not. Who registers it decides which. This type and\nthe ones inside it are public because .NET only validates requests of public types."
+      },
+      "Presentation": {
+        "enum": [
+          "Holdings",
+          "SingleAsset",
+          "Futures",
+          "Unidentified"
+        ]
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegisteredPortfolio": {
+        "required": [
+          "cnpj",
+          "referenceDate",
+          "isReleased",
+          "contentHash",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "cnpj": {
+            "type": "string"
+          },
+          "referenceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "isReleased": {
+            "type": "boolean"
+          },
+          "blockReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BlockReason"
+              }
+            ]
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "description": "An access token with the role Portfolios.Write.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "security": [
+    {
+      "Bearer": [ ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "Portfolios"
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 **/obj/
 .git/
 .github/
+capture/
 deploy/helm/
 docs/
 tests/

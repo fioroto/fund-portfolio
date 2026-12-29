@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fund-portfolio-api
+description: Keeps in SQL Server the portfolios of funds and ETFs that the program in Python registers.
+type: application
+version: 2.0.0

@@ -1,7 +1,7 @@
 # The program needs nothing besides Python 3.11 or newer: "python -m fund_capture" runs it as it is.
 # The tools below only check it. "pip install --group dev" brings them.
 [dependency-groups]
-dev = ["mypy==2.3.1", "pytest==9.1.1", "ruff==0.17.8"]
+dev = ["jsonschema==4.26.0", "mypy==2.3.1", "pytest==9.1.1", "ruff==0.17.8", "types-jsonschema==4.26.0.20261224"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -13,6 +13,12 @@ explicit_package_bases = true
 [[tool.mypy.overrides]]
 module = "tests.*"
 strict_equality = false
+
+# It comes with jsonschema, and its types are written for Python 3.12.
+[[tool.mypy.overrides]]
+module = "rpds.*"
+follow_imports = "skip"
+follow_imports_for_stubs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

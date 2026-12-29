@@ -1,0 +1,74 @@
+# What changes from one environment to another. An empty value marked as required stops the installation.
+
+image:
+  # Required, such as example.azurecr.io/fund-portfolio-api.
+  repository: ""
+  # Required. Use the tag that the pipeline built, never "latest".
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# One is enough: a single program calls the API, once a day. The screen reads the database and does not depend on it.
+replicas: 1
+
+service:
+  port: 80
+
+# Who may register portfolios: a program with a token of this authority, for this audience and with the role Portfolios.Write.
+authentication:
+  # Required, such as https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0
+  authority: ""
+  # Required. The application that stands for this API at the authority.
+  audience: ""
+
+# Client ids of the managed identities, used without a password through Workload Identity.
+identity:
+  # Required. Member of the role portfolio_writer in the database.
+  apiClientId: ""
+  # Required while the migration is enabled. Member of db_owner. Only the migration job uses it.
+  migrationClientId: ""
+
+migration:
+  # Turn it off when a DBA runs the scripts by hand.
+  enabled: true
+
+database:
+  # Required, and without a password, such as
+  # Server=tcp:example.database.windows.net;Database=FundPortfolio;Authentication=Active Directory Workload Identity;Encrypt=True
+  connectionString: ""
+
+# The table with the funds whose portfolios are captured. It belongs to another system: the API only reads it.
+fundList:
+  table: dbo.FundList
+  cnpjColumn: Cnpj
+  tickerColumn: Ticker
+  nameColumn: FundName
+
+networkPolicy:
+  # Only the port of the API comes in, and only these ports go out, plus the one of the collector.
+  enabled: true
+  egressPorts:
+    # Microsoft Entra ID.
+    - port: 443
+    # SQL Server, and the range that Azure SQL redirects to.
+    - port: 1433
+    - port: 11000
+      endPort: 11999
+
+telemetry:
+  # OpenTelemetry collector, such as http://collector.monitoring:4317. Empty turns it off.
+  otlpEndpoint: ""
+
+# Any other environment variable, such as HTTPS_PROXY.
+settings: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -19,6 +19,7 @@ from fund_capture.shared.model import (
     Presentation,
     ReleasedPortfolio,
 )
+from tests.support.contract import find_error
 
 NOVEMBER = date(2026, 11, 30)
 ETF = Cnpj("10406511000161")
@@ -109,18 +110,27 @@ def test_the_text_is_ready_for_json() -> None:
     assert json.loads(json.dumps(content)) == content
 
 
-def test_cuts_the_texts_that_do_not_fit_in_the_table() -> None:
+def test_cuts_the_texts_that_the_api_would_not_take() -> None:
+    long = "n" * 300
     long_names = {
-        SHARE: NAMES[SHARE]._replace(asset_name="n" * 300, issuer="i" * 300, asset_code="c" * 300, country="p" * 300),
+        SHARE: NamedAsset(SHARE, AssetType.STOCK, long, long, long, long, long, long, None, long),
         FUTURE: NAMES[FUTURE],
     }
 
-    content = to_content(replace(RELEASED, fund_name="f" * 300), long_names)
+    content = to_content(replace(RELEASED, fund_name=long), long_names)
 
     share = content["holdings"][0]
-    lengths = {name: len(share[name]) for name in ("assetName", "issuer", "assetCode", "country")}
+    assert find_error("Portfolio", add_origin(content, NOVEMBER)) is None
     assert len(content["fundName"]) == 250
-    assert lengths == {"assetName": 250, "issuer": 150, "assetCode": 60, "country": 60}
+    assert {name: len(text) for name, text in share.items() if long.startswith(text)} == {
+        "assetName": 250,
+        "assetDescription": 250,
+        "assetCode": 60,
+        "isin": 12,
+        "issuer": 150,
+        "sector": 100,
+        "country": 60,
+    }
 
 
 @pytest.mark.parametrize(

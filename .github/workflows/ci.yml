@@ -52,18 +52,21 @@ jobs:
       - run: dotnet restore
       - run: dotnet format --verify-no-changes --no-restore
       - run: dotnet build --no-restore --configuration Release
-      # SQL Server and Blob Storage run in containers.
+      # SQL Server runs in a container.
       - run: dotnet test --no-build --configuration Release
 
   deploy:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      CHART: deploy/helm/fund-portfolio-ingestion
+      CHART: deploy/helm/fund-portfolio-api
     steps:
       - uses: actions/checkout@v6
-      - run: docker build --file deploy/Dockerfile --tag fund-portfolio-ingestion:ci .
-      # Without a command that it knows, the program explains its usage and leaves with code 64.
-      - run: docker run --rm --read-only --cap-drop ALL fund-portfolio-ingestion:ci help || test $? -eq 64
+      - run: docker build --file deploy/Dockerfile --tag fund-portfolio-api:ci .
+      # It starts without root, without a disk to write to and even without a database.
+      - run: >
+          docker run --detach --read-only --cap-drop ALL --publish 127.0.0.1:8080:8080
+          --env "Database__ConnectionString=Server=nowhere" fund-portfolio-api:ci
+      - run: curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health/live
       - run: helm lint --strict $CHART --values $CHART/ci/values.yaml
-      - run: helm template fund-portfolio-ingestion $CHART --values $CHART/ci/values.yaml
+      - run: helm template fund-portfolio-api $CHART --values $CHART/ci/values.yaml

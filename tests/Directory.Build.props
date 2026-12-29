@@ -10,8 +10,6 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
-    <Compile Include="$(MSBuildThisFileDirectory)Support\**\*.cs" LinkBase="Support" />
-    <None Include="$(MSBuildThisFileDirectory)Excerpts\**\*" LinkBase="Excerpts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -1,10 +1,9 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/FundPortfolio.Ingestion/FundPortfolio.Ingestion.csproj" />
+    <Project Path="src/FundPortfolio.Api/FundPortfolio.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/FundPortfolio.IntegrationTests/FundPortfolio.IntegrationTests.csproj" />
-    <Project Path="tests/FundPortfolio.Tests/FundPortfolio.Tests.csproj" />
+    <Project Path="tests/FundPortfolio.Api.Tests/FundPortfolio.Api.Tests.csproj" />
   </Folder>
   <Folder Name="/repository/">
     <File Path=".editorconfig" />
@@ -14,6 +13,7 @@
     <File Path="README.md" />
     <File Path="compose.yaml" />
     <File Path="deploy/Dockerfile" />
+    <File Path="docs/openapi.json" />
     <File Path="docs/view-contract.md" />
     <File Path="global.json" />
   </Folder>

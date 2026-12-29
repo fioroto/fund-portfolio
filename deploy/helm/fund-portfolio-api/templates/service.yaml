@@ -1,0 +1,15 @@
+{{- $api := dict "root" . "component" "api" -}}
+# Inside the cluster. The program in Python runs outside, so the gateway of the company has to lead to it, with HTTPS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "api.name" . }}
+  labels:
+    {{- include "api.labels" $api | nindent 4 }}
+spec:
+  selector:
+    {{- include "api.selectorLabels" $api | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

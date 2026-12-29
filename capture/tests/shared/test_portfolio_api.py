@@ -32,10 +32,19 @@ def test_reads_each_fund_once_and_leaves_out_what_is_not_a_cnpj(api: FakeApi, cl
 
 
 def test_registers_a_portfolio_and_reads_it_back(api: FakeApi, client: PortfolioApi) -> None:
-    client.register(BOVA11, NOVEMBER, {"isReleased": False, "blockReason": "Hidden", "contentHash": "abc"})
+    content = {
+        "fundName": "ISHARES IBOVESPA",
+        "isReleased": False,
+        "blockReason": "Hidden",
+        "sourceFile": "cda_fi_202611.zip",
+        "scriptVersion": "1.0.0",
+        "contentHash": "0" * 64,
+    }
+
+    client.register(BOVA11, NOVEMBER, content)
 
     assert list(api.portfolios) == [("10406511000161", "2026-11-30")]
-    assert client.read_registered() == {(BOVA11, NOVEMBER): RegisteredPortfolio(False, "Hidden", "abc")}
+    assert client.read_registered() == {(BOVA11, NOVEMBER): RegisteredPortfolio(False, "Hidden", "0" * 64)}
 
 
 def test_says_what_the_api_refused_and_why(api: FakeApi, client: PortfolioApi) -> None:

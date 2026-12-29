@@ -2,6 +2,7 @@ import json
 from typing import Any
 from urllib.parse import parse_qs
 
+from tests.support.contract import find_error
 from tests.support.local_server import Answer, Request
 
 TOKEN = "a-token"
@@ -10,7 +11,7 @@ CLIENT_SECRET = "a-secret"
 
 
 class FakeApi:
-    """Keeps what it receives, like the API, and also gives the access token."""
+    """Keeps what it receives, and refuses what the API would refuse. It also gives the access token."""
 
     def __init__(self) -> None:
         self.funds: list[dict[str, Any]] = []
@@ -45,6 +46,7 @@ class FakeApi:
                             "isReleased": content["isReleased"],
                             "blockReason": content.get("blockReason"),
                             "contentHash": content["contentHash"],
+                            "updatedAt": "2026-12-25T12:00:00+00:00",
                         }
                         for (cnpj, month), content in self.portfolios.items()
                     ]
@@ -67,6 +69,8 @@ class FakeApi:
     def _register(self, cnpj: str, month: str, content: dict[str, Any]) -> Answer:
         if cnpj in self.refused_funds:
             return Answer(400, b'{"detail": "FundName is too long."}')
+        if error := find_error("Portfolio", content):
+            return Answer(400, json.dumps({"detail": error}).encode())
         status = 204 if (cnpj, month) in self.portfolios else 201
         self.portfolios[cnpj, month] = content
         self.received.append((cnpj, month))

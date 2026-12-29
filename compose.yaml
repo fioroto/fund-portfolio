@@ -1,4 +1,4 @@
-# What the program needs on a developer's machine: SQL Server with a short list of funds, and Blob Storage.
+# What the API needs on a developer's machine: SQL Server with a short list of funds.
 services:
   sql:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -21,9 +21,3 @@ services:
     volumes:
       - ./deploy/local/create-fund-list.sql:/create-fund-list.sql:ro
     entrypoint: [/opt/mssql-tools18/bin/sqlcmd, -b, -C, -S, sql, -U, sa, -P, Local_123456, -i, /create-fund-list.sql]
-
-  storage:
-    image: mcr.microsoft.com/azure-storage/azurite:latest
-    command: azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
-    ports:
-      - 127.0.0.1:10000:10000
