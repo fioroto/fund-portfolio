@@ -1,26 +1,25 @@
 # Contrato das views
 
-A API lê cinco views, todas no schema `pub`. O usuário dela entra na role `portfolio_reader`, que lê essas views e mais nada.
+A tela lê quatro views, todas no schema `pub`. A API que alimenta a tela usa um usuário da role `portfolio_reader`, que lê essas views e mais nada. Ela não chama a API de cadastro deste projeto.
 
 | View | Uma linha por | Para quê |
 |---|---|---|
 | `vw_CurrentPortfolio` | Fundo da lista com carteira | Cabeçalho da tela |
 | `vw_LookThroughHolding` | Fundo e ativo final | **A lista de ativos da tela**, com os fundos de dentro abertos |
-| `vw_DeclaredHolding` | Fundo e ativo | A carteira como a gestora declarou, sem abrir os fundos de dentro |
-| `vw_HoldingHistory` | Fundo, mês e ativo final | Todos os meses guardados |
+| `vw_HoldingHistory` | Fundo, mês e ativo final | O mesmo, para todos os meses liberados |
 | `vw_Coverage` | Fundo da lista | Por que um fundo está sem carteira ou com carteira antiga |
 
 Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois tickers, as views o trazem uma vez para cada um: nesse caso, filtre também por `Ticker`.
 
 ## O que a tela precisa respeitar
 
-- **Mostre a data inteira, junto do título da lista**, em todo fundo: "Carteira de 30/09/2026". É o `ReferenceDate`, o último dia do mês da carteira. A carteira nunca é a de hoje: em um ETF ela pode ter cinco meses, e nos outros fundos, oito. `PublishedAt` é a hora em que o sistema publicou, em UTC, e não serve para isso.
+- **Mostre a data inteira, junto do título da lista**, em todo fundo: "Carteira de 30/09/2026". É o `ReferenceDate`, o último dia do mês da carteira. A carteira nunca é a de hoje: em um ETF ela pode ter cinco meses, e nos outros fundos, oito. `PublishedAt` é a hora em que ela foi gravada, em UTC, e não serve para isso.
 - **Diga por que a carteira é antiga.** Se o `Status` do fundo em `vw_Coverage` não é `Open`, escreva o motivo ao lado da data: "Carteira de 30/09/2026. A gestora oculta a seguinte até 29/01/2027". Há uma frase para cada caso [na tabela de `Status`](#vw_coverage).
 - **Trate os valores em reais como daquela data.** `NetAssetValue` e `MarketValue` não servem como o patrimônio de hoje: o SPUB11 aparece com os R$ 13,7 milhões de julho e em novembro tinha R$ 0,5 milhão. O que explica o fundo é o peso.
 - **No ETF, leve o usuário à página do próprio ETF**, onde a CVM obriga a manter a carteira do dia. O endereço não está nos arquivos da CVM: ele precisa vir do seu cadastro.
-- **Aceite que a data volte.** Se a gestora oculta uma carteira já publicada, ou a troca por outra com erro, as views voltam ao último mês bom.
+- **Aceite que a data volte.** Se a gestora oculta uma carteira que estava na tela, ou a troca por outra com erro, as views voltam ao último mês bom.
 - **Use `Presentation`.** Em alguns ETFs a lista de ativos não explica o produto, e mostrá-la sozinha engana. A tabela abaixo diz o que escrever em cada caso.
-- **Não guarde a carteira por conta própria.** Ela sai das views sozinha depois de `DisplayUntil`. Se a API usa cache, ele não pode passar dessa data.
+- **Não guarde a carteira por conta própria.** Ela sai das views sozinha depois de `DisplayUntil`. Se a sua API usa cache, ele não pode passar dessa data.
 - **Cite a fonte e a licença**, como a licença exige: "Fonte: Portal Dados Abertos da CVM, sob licença ODbL".
 - **Use `SortOrder`.** Ele põe os ativos primeiro, do maior para o menor, depois as obrigações e por fim os derivativos. A carteira tem 57 linhas na mediana e passa de 4 mil em alguns fundos: mostre as maiores e pagine o resto.
 - **Não mostre peso em derivativo.** Nele `Weight` é nulo, porque o arquivo da CVM não diz o tamanho da posição. Escreva só o nome e o vencimento.
@@ -47,13 +46,13 @@ Um fundo só aparece se estiver na lista. Se a lista tiver o mesmo CNPJ com dois
 | `HiddenPercentage` | `decimal(19,6)` | Quanto do patrimônio a gestora oculta. No máximo 20 |
 | `UndetailedPercentage` | `decimal(19,6)` | O que falta para 100. Costuma ser menos de 0,5. Pode ser negativo |
 | `AssetCount` | `int` | Linhas em `vw_LookThroughHolding` |
-| `PublishedAt` | `datetime2` | Quando esta carteira passou a valer, em UTC |
+| `PublishedAt` | `datetime2` | Quando esta versão da carteira foi gravada, em UTC |
 | `Presentation` | `varchar(12)` | O que explica o fundo ao investidor: `Holdings`, `SingleAsset`, `Futures` ou `Unidentified` |
-| `DisplayUntil` | `date` | Último dia na tela, em UTC. Depois dele, o fundo sai das views, mesmo que o programa tenha parado de rodar |
+| `DisplayUntil` | `date` | Último dia na tela, em UTC. Depois dele, o fundo sai das views, mesmo que o script tenha parado de rodar |
 
-## `vw_LookThroughHolding`, `vw_DeclaredHolding` e `vw_HoldingHistory`
+## `vw_LookThroughHolding` e `vw_HoldingHistory`
 
-As três têm as mesmas colunas.
+As duas têm as mesmas colunas. A primeira traz só o mês que está na tela.
 
 | Coluna | Tipo | O que é |
 |---|---|---|
@@ -74,7 +73,7 @@ As três têm as mesmas colunas.
 | `Weight` | `decimal(19,6)` | Percentual do patrimônio, de 0 a 100. Negativo nas obrigações, nulo nos derivativos |
 | `HoldingKind` | `varchar(10)` | `Asset` soma, `Liability` subtrai e `Derivative` fica fora da soma: é futuro, ou swap declarado pelo valor do contrato |
 
-Duas coisas mudam entre a carteira declarada e as outras duas views, além dos fundos abertos:
+Além de abrir os fundos, o script muda duas coisas no que a gestora declarou:
 
 - **Uma linha de caixa.** Dinheiro em conta, valores a receber, valores a pagar e outras obrigações viram "Caixa e valores a liquidar". Um ETF que vendeu ações no último dia do mês e comprou outras tem, por dois dias, 29% a receber e 29% a pagar. Separadas, as linhas assustam; juntas, dão 0,7%.
 - **Futuro sem peso.** O arquivo traz o ajuste do dia, que o OURO11 declara como obrigação de 0,16%. O ajuste entra na linha de caixa, e o contrato aparece sem valor nem peso.
@@ -87,8 +86,7 @@ Duas coisas mudam entre a carteira declarada e as outras duas views, além dos f
 | `GovernmentBond`, `Repo` | Título público; operação compromissada |
 | `Debenture`, `BankDeposit`, `PrivateCredit` | Debênture; CDB, letra financeira e outros títulos de banco; CRI, CRA, nota comercial e o resto do crédito |
 | `Option`, `Future`, `Swap`, `Forward` | Opção, futuro, swap, termo |
-| `Cash` | Caixa e valores a liquidar. Em `vw_DeclaredHolding`, só o dinheiro em conta |
-| `Receivable`, `Payable` | Valores a receber, valores a pagar. Só em `vw_DeclaredHolding` |
+| `Cash` | Caixa e valores a liquidar |
 | `Other` | O que a gestora lançou como "outros" |
 
 ## `vw_Coverage`
@@ -102,10 +100,10 @@ Duas coisas mudam entre a carteira declarada e as outras duas views, além dos f
 
 | `Status` | O que aconteceu | O que a tela pode dizer |
 |---|---|---|
-| `Open` | A carteira mais recente está publicada | "Carteira de 30/11/2026" |
+| `Open` | A carteira mais recente está na tela | "Carteira de 30/11/2026" |
 | `Hidden` | A gestora ocultou mais de 20% da carteira, ou um fundo de dentro fez isso | "Carteira de 30/09/2026. A gestora oculta a seguinte até 29/01/2027" |
 | `Rejected` | A soma dos ativos fica a mais de 5% do patrimônio, mais da metade dele está em ações com preço diferente do que os outros fundos declaram no mesmo dia, ou o patrimônio é o do mês anterior até o centavo, sinal de que a gestora entregou de novo a carteira antiga | "Carteira de 31/10/2026. A mais nova que a gestora entregou à CVM tem erro" |
-| `NotDelivered` | O fundo não aparece nos dois últimos meses, ou não aparece no último e a carteira anterior passou de `DisplayUntil` | "Carteira de 31/08/2026. A gestora ainda não entregou outra" |
+| `NotDelivered` | O fundo não aparece nos dois últimos meses, ou mais de 20% do dinheiro dele está em fundos que não aparecem | "Carteira de 31/08/2026. A gestora ainda não entregou outra" |
 | `Outdated` | A carteira é do mês mais novo que temos e mesmo assim passou de `DisplayUntil`. Os arquivos pararam de chegar: o atraso é do nosso sistema ou da CVM, não da gestora | "Carteira em atualização" |
 | `NotFound` | O CNPJ não está em nenhum arquivo. Pode ser FII, que a CVM publica em outro lugar, o CNPJ do fundo no lugar do CNPJ da classe, ou um erro de digitação na lista | "Carteira não disponível" |
 
@@ -113,7 +111,7 @@ Quando `CurrentReferenceDate` é nulo, não há carteira para mostrar, e fica s�
 
 Para tirar um fundo da tela, tire o CNPJ da lista. Ele sai das views na hora, e a carteira guardada continua no banco.
 
-Um fundo que entrou hoje na lista aparece como `NotFound` até a execução seguinte.
+Um fundo que entrou hoje na lista aparece como `NotFound` até a execução seguinte do script.
 
 ## Consultas de exemplo
 
@@ -154,4 +152,4 @@ group by Issuer
 order by Weight desc;
 ```
 
-Passe o CNPJ como `char(14)`, o tipo da coluna. Se a API o passar como `nvarchar`, o SQL Server converte a coluna e deixa de usar o índice.
+Passe o CNPJ como `char(14)`, o tipo da coluna. Se a sua API o passar como `nvarchar`, o SQL Server converte a coluna e deixa de usar o índice.

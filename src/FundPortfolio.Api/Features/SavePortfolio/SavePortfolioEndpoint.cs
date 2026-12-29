@@ -8,7 +8,7 @@ namespace FundPortfolio.Api.Features.SavePortfolio;
 
 /// <summary>
 /// Stores the portfolio of a fund in a month as it comes, in the place of the one that was there. It all enters in a
-/// single transaction, so the screen never sees half of a portfolio, and sending the same one again does no harm.
+/// single transaction, so a failure halfway leaves the one that was there, and sending the same one again does no harm.
 /// </summary>
 internal static class SavePortfolioEndpoint
 {

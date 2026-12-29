@@ -20,7 +20,5 @@ public enum AssetType
     Swap,
     Forward,
     Cash,
-    Receivable,
-    Payable,
     Other,
 }

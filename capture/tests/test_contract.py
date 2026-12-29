@@ -10,10 +10,13 @@ from tests.support.contract import find_error, read_words
 from tests.support.fake_api import TOKEN, FakeApi
 from tests.support.local_server import Request
 
+#: All the money on its way in or out goes as a single line of cash.
+NEVER_SENT = {AssetType.RECEIVABLE, AssetType.PAYABLE}
+
 
 @pytest.mark.parametrize("words", [AssetType, BlockReason, HoldingKind, Presentation])
 def test_the_api_knows_the_words_of_the_program(words: type[StrEnum]) -> None:
-    assert set(words) == read_words(words.__name__)
+    assert set(words) - NEVER_SENT == read_words(words.__name__)
 
 
 def test_the_stand_in_answers_like_the_api(api: FakeApi) -> None:
