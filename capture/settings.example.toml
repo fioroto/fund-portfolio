@@ -1,0 +1,63 @@
+# Copy this file to settings.toml and fill it in. What comes after a single "#" already has the value shown: change it only
+# if you need to. The secret stays out of this file: the program reads it from the environment variable API_CLIENT_SECRET.
+
+[api]
+# Where the portfolios are registered.
+base_address = "https://fund-portfolio.example.com"
+
+# How the program identifies itself: OAuth 2.0, client credentials.
+# With Microsoft Entra ID, the address is https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token and the scope is
+# api://<application of the API>/.default.
+token_address = "https://login.example.com/oauth2/token"
+client_id = "fund-capture"
+#scope = ""
+
+[cvm]
+# An address of your own only makes sense for a copy of the files, with the same folders.
+#base_address = "https://dados.cvm.gov.br/dados/"
+
+[capture]
+# Where the files of CVM stay from one day to the next, about 500 MB. Relative to this file.
+#folder = "data"
+
+# How many months are read at the same time. Each one uses a processor and about 650 MB of memory.
+#processes = 4
+
+# All the rules that decide whether a portfolio is released. From here on, 0.05 is 5 %.
+[limits]
+# The weights of a portfolio may miss 100 % by this much. The difference goes to the screen as "undetailed".
+#max_undetailed = 0.05
+
+# A portfolio with more than this in shares at prices that the other funds do not have is of another month: rejected.
+#max_mispriced = 0.5
+
+# A quantity whose price is further than this from that of the other funds is left out. The value stays.
+#max_price_difference = 0.005
+
+# A portfolio is not released when the investor would not see more than this of it, in the fund or in those inside it.
+#max_unavailable = 0.20
+
+# A fund that hides more than this is not opened inside another one: it stays as a quota.
+#max_hidden = 0.20
+
+# How many funds inside funds are opened in a row. Only stops funds that invest in each other.
+#max_depth = 20
+
+# With at least this much in floating rate bonds and repos, an ETF with futures follows its index through them.
+#min_etf_guarantee = 0.15
+
+# The same for the other funds, which also buy these bonds for their return.
+#min_fund_guarantee = 0.80
+
+# With at least this much in one asset, the asset explains the fund.
+#min_single_asset = 0.90
+
+# With more than this in assets that the file does not identify, nothing explains the fund.
+#max_unidentified = 0.20
+
+# How many months a portfolio stays on the screen after its own, for an ETF and for the other funds.
+#max_etf_age_in_months = 5
+#max_fund_age_in_months = 8
+
+# Nothing is sent when more than this fraction of the released portfolios would be blocked in a single day.
+#max_blocked_at_once = 0.20

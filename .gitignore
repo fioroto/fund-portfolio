@@ -8,3 +8,11 @@ TestResults/
 *.user
 *.binlog
 appsettings.Local.json
+
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+/capture/data/
+/capture/settings.toml

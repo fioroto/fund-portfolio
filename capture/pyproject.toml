@@ -1,0 +1,40 @@
+# The program needs nothing besides Python 3.11 or newer: "python -m fund_capture" runs it as it is.
+# The tools below only check it. "pip install --group dev" brings them.
+[dependency-groups]
+dev = ["mypy==2.3.1", "pytest==9.1.1", "ruff==0.17.8"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["fund_capture", "tests"]
+explicit_package_bases = true
+
+# The tests compare a Decimal with 5, which is right.
+[[tool.mypy.overrides]]
+module = "tests.*"
+strict_equality = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
+filterwarnings = ["error"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["A", "ARG", "B", "C4", "DTZ", "E", "F", "FURB", "I", "LOG", "N", "PERF", "PIE", "PTH", "RET", "RUF", "S", "SIM", "T10", "UP", "W"]
+ignore = [
+    # The texts for the screen are in Portuguese, with its dashes and quotes.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # A list of words reads better as one text than with quotes around each word.
+    "SIM905",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Asserts are the tests, and their secrets open nothing.
+"tests/**" = ["S101", "S105", "S106"]
