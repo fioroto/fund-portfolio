@@ -114,7 +114,9 @@ class CvmZip:
 def open_zip(path: Path) -> Iterator[CvmZip]:
     """Opens a zip of CVM. Any damage, even one found only while reading, ends in InvalidFileError."""
     try:
-        with zipfile.ZipFile(path) as content:
+        # In memory, because what was opened inside a zip keeps it open for a while, and Windows does not move or delete a
+        # file that is open.
+        with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as content:
             yield CvmZip(content)
     except (zipfile.BadZipFile, zlib.error, EOFError) as error:
         raise InvalidFileError(f"{path.name} is damaged or is not a zip: {error}") from error
