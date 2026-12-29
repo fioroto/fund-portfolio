@@ -3,10 +3,13 @@ using Microsoft.Data.SqlClient;
 
 namespace FundPortfolio.Api.Shared.Database;
 
-/// <summary>Writes many rows of one type to one table, inside the caller's transaction.</summary>
+/// <summary>Brings many rows of one type to one table at once.</summary>
 internal sealed class BulkTable<T>(string tableName)
 {
     private readonly List<(string Name, Type Type, Func<T, object?> Read)> _columns = [];
+
+    /// <summary>Separated by commas, as SQL wants them.</summary>
+    public string ColumnNames => string.Join(", ", _columns.Select(column => column.Name));
 
     public BulkTable<T> Column<TValue>(string name, Func<T, TValue> read)
     {
@@ -14,10 +17,9 @@ internal sealed class BulkTable<T>(string tableName)
         return this;
     }
 
-    public async Task WriteAsync(SqlConnection connection, SqlTransaction transaction, IEnumerable<T> rows, CancellationToken cancellationToken)
+    public async Task WriteAsync(SqlConnection connection, IEnumerable<T> rows, CancellationToken cancellationToken)
     {
-        // Checking constraints also spares the identity of the API from needing permission to alter tables.
-        using var bulkCopy = new SqlBulkCopy(connection, SqlBulkCopyOptions.CheckConstraints, transaction) { DestinationTableName = tableName };
+        using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = tableName };
         using var table = new DataTable();
         foreach (var (name, type, _) in _columns)
         {

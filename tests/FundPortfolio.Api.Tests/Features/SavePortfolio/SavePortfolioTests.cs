@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Dapper;
 using FundPortfolio.Api.Tests.Infrastructure;
+using Microsoft.Data.SqlClient;
 
 namespace FundPortfolio.Api.Tests.Features.SavePortfolio;
 
@@ -54,14 +56,46 @@ public sealed class SavePortfolioTests(SqlServer server)
     {
         await using var api = await ApiSystem.StartAsync(server);
         await api.SaveAsync(Bodies.Released("Banco do Brasil", holdings: 2));
+        // The last step fails, when the portfolio that was there has already left.
+        await api.Database.ExecuteAsync("create trigger portfolio.Fail on portfolio.Holding after insert as throw 50000, 'No space left.', 1;");
+        var next = Bodies.Released("Localiza", holdings: 2);
+        next["fundName"] = "Another name";
+
+        using var response = await api.PutAsync(next);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api, "portfolio.Holding"));
+        Assert.Equal(["ISHARES IBOVESPA CLASSE DE ÍNDICE"], await api.Database.QueryAsync<string>("select FundName from portfolio.Portfolio;"));
+    }
+
+    [Fact]
+    public async Task A_number_that_the_column_does_not_hold_changes_nothing()
+    {
+        await using var api = await ApiSystem.StartAsync(server);
+        await api.SaveAsync(Bodies.Released("Banco do Brasil", holdings: 2));
         var tooLarge = Bodies.Released("Localiza", holdings: 2);
-        // It is a number, but the column does not hold it. The database only finds out when the first asset is already there.
         tooLarge["holdings"]![1]!["marketValue"] = "123456789012345678901";
 
         using var response = await api.PutAsync(tooLarge);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api, "portfolio.Holding"));
+    }
+
+    [Fact]
+    public async Task Does_not_wait_for_the_portfolios_that_others_are_changing()
+    {
+        await using var api = await ApiSystem.StartAsync(server);
+        await api.SaveAsync(Bodies.Released(), month: Bodies.October);
+        await using var other = new SqlConnection(api.Database.ConnectionString);
+        await other.OpenAsync(TestContext.Current.CancellationToken);
+        await using var change = await other.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await other.ExecuteAsync("update portfolio.Portfolio set FundName = 'Another name';", transaction: change);
+
+        // With this many assets, SQL Server prefers to read the table of portfolios from end to end.
+        using var response = await api.PutAsync(Bodies.Released(holdings: 2000), month: Bodies.November);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]
