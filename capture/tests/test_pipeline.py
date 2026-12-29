@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from fund_capture import pipeline
-from fund_capture.features.release_portfolios.handler import ReleaseLimits
+from fund_capture.features.select_portfolios.handler import SelectionLimits
 from fund_capture.settings import Settings, load_settings
 from fund_capture.shared.cnpj import Cnpj
 from fund_capture.shared.http_client import HttpClient
@@ -43,6 +43,7 @@ class Program:
     def run(self, today: date = TODAY) -> list[str]:
         """Forgets what was sent before, so that a test looks only at the last run."""
         self.api.received.clear()
+        self.api.removed.clear()
         self.cvm.forget_requests()
         return pipeline.run(self.settings, today)
 
@@ -52,11 +53,8 @@ class Program:
     def read(self, cnpj: Cnpj, month: date = NOVEMBER) -> dict[str, Any]:
         return self.api.portfolios[cnpj, month.isoformat()]
 
-    def status(self, cnpj: Cnpj, month: date = NOVEMBER) -> str:
-        """As "Hidden until 2027-02-28"."""
-        content = self.api.portfolios.get((cnpj, month.isoformat()), {"blockReason": "Not registered"})
-        until = content.get("hiddenUntil")
-        return f"{content.get('blockReason', 'Released')}{f' until {until}' if until else ''}"
+    def has(self, cnpj: Cnpj, month: date = NOVEMBER) -> bool:
+        return (cnpj, month.isoformat()) in self.api.portfolios
 
     def largest(self, cnpj: Cnpj) -> dict[str, Any]:
         holding: dict[str, Any] = self.read(cnpj)["holdings"][0]
@@ -111,8 +109,8 @@ def test_registers_names_weights_and_the_funds_inside_opened(program: Program) -
         ("iShares Core SP500", "99.873317"),
         ("Caixa e valores a liquidar", "0.126683"),
     ]
-    assert (ivvb11["presentation"], ivvb11["displayUntil"]) == ("SingleAsset", "2027-04-30")
-    assert (feeder["presentation"], len(feeder["holdings"])) == ("Holdings", 16)
+    assert (ivvb11["netAssetValue"], ivvb11["hiddenPercentage"]) == ("8283122873.2", "0")
+    assert len(feeder["holdings"]) == 16
 
     # The master is open, and the cash fund that both hold is not in the file.
     weights = [
@@ -122,9 +120,8 @@ def test_registers_names_weights_and_the_funds_inside_opened(program: Program) -
     assert (CASH_FUND, Decimal("47.26")) in weights
     assert ("PETR4", Decimal("1.65")) in weights
     assert MASTER_FUND not in dict(weights)
-    parts = [feeder["hiddenPercentage"], feeder["undetailedPercentage"]]
-    parts += [holding.get("weight", 0) for holding in feeder["holdings"]]
-    assert sum(map(Decimal, parts)) == 100
+    total = sum((Decimal(holding.get("weight", 0)) for holding in feeder["holdings"]), Decimal(0))
+    assert abs(100 - total) < Decimal("0.01")
 
 
 def test_running_again_downloads_and_sends_nothing(program: Program) -> None:
@@ -170,27 +167,36 @@ def test_a_master_that_stops_adding_up_is_no_longer_opened(program: Program) -> 
 
     assert program.run() == []
 
-    assert program.status(FEEDER_FUND) == "Released"
     assert program.largest(FEEDER_FUND)["heldFundCnpj"] == MASTER_FUND
 
 
-def test_a_portfolio_opens_when_the_manager_stops_hiding_it(program: Program) -> None:
+def test_a_portfolio_enters_when_the_manager_stops_hiding_it(program: Program) -> None:
     program.follow(FEEDER_FUND, IVVB11)
     program.cvm.publish_month(NOVEMBER, hide_in_master("50000000.00", left="30340631.35"))
 
+    # 29.11 % of the feeder is hidden.
     assert program.run() == []
-    assert program.status(FEEDER_FUND) == "Hidden until 2027-02-28"
-    assert program.read(FEEDER_FUND)["blockDetail"] == "29.11 % of the portfolio is hidden."
-    assert program.status(FEEDER_FUND, OCTOBER) == "Released"
+    assert (program.has(FEEDER_FUND, OCTOBER), program.has(FEEDER_FUND)) == (True, False)
 
     # CVM remakes the month on the day.
     program.cvm.publish_month(NOVEMBER, CdaExcerpt())
     assert program.run() == []
     assert program.sent() == {(FEEDER_FUND, "2026-11-30")}
-    assert program.status(FEEDER_FUND) == "Released"
 
 
-def test_an_etf_that_hides_everything_says_until_when(program: Program) -> None:
+def test_a_portfolio_that_hides_a_little_says_how_much_and_until_when(program: Program) -> None:
+    program.follow(FEEDER_FUND)
+    program.cvm.publish_month(NOVEMBER, hide_in_master("17086996.08", left="63253635.27"))
+
+    assert program.run() == []
+
+    # The feeder has 99.4898 % in the master, which hides 10 %.
+    feeder = program.read(FEEDER_FUND)
+    assert (feeder["hiddenPercentage"], feeder["hiddenUntil"]) == ("9.94898", "2027-02-28")
+    assert "hiddenUntil" not in program.read(FEEDER_FUND, OCTOBER)
+
+
+def test_an_etf_that_hides_everything_stays_with_the_months_before(program: Program) -> None:
     program.follow(IVVB11, NEW_ETF)
     program.cvm.publish_month(
         NOVEMBER,
@@ -211,67 +217,45 @@ def test_an_etf_that_hides_everything_says_until_when(program: Program) -> None:
 
     assert program.run() == []
 
-    assert program.status(IVVB11) == "Hidden until 2027-02-28"
-    assert program.status(IVVB11, OCTOBER) == "Released"
-
-    # It has no other month: before the first portfolio of a fund there is nothing to say.
-    assert program.status(NEW_ETF) == "Hidden until 2027-01-29"
-    assert program.status(NEW_ETF, OCTOBER) == "Not registered"
+    assert (program.has(IVVB11, OCTOBER), program.has(IVVB11)) == (True, False)
+    assert NEW_ETF not in {cnpj for cnpj, _ in program.sent()}
 
 
-def test_a_portfolio_that_stops_adding_up_is_blocked_with_the_reason(program: Program) -> None:
+def test_a_portfolio_that_stops_adding_up_leaves_the_api(program: Program) -> None:
     program.follow(IVVB11, BOVA11)
     program.run()
     program.cvm.publish_month(NOVEMBER, CdaExcerpt().replace("8272629586.85", "4000000000.00"))
 
     assert program.run() == []
 
-    assert program.sent() == {(IVVB11, "2026-11-30")}
-    assert {name: value for name, value in program.read(IVVB11).items() if name.startswith("block")} == {
-        "blockReason": "Rejected",
-        "blockDetail": "The weights add up to 48.42 % of the net asset value.",
-    }
-    assert "holdings" not in program.read(IVVB11)
+    assert (program.api.removed, program.sent()) == ([(IVVB11, "2026-11-30")], set())
+    assert program.has(IVVB11, OCTOBER)
 
 
-def test_only_the_second_month_without_a_portfolio_counts_as_not_delivered(program: Program) -> None:
+def test_a_fund_that_disappears_from_the_file_keeps_what_it_delivered(program: Program) -> None:
     program.follow(BOVA11, IVVB11)
+    program.run()
     program.cvm.publish_month(NOVEMBER, CdaExcerpt().remove_fund(IVVB11))
+
     assert program.run() == []
-    assert (program.status(BOVA11), program.status(IVVB11)) == ("Released", "Not registered")
 
-    program.cvm.publish_month(DECEMBER, CdaExcerpt().remove_fund(IVVB11))
-    program.cvm.publish("fca_cia_aberta_2027.zip", b"")
-    assert program.run(date(2027, 1, 15))
-
-    assert (program.status(BOVA11, DECEMBER), program.status(IVVB11, DECEMBER)) == ("Released", "Not registered")
-    assert program.status(IVVB11) == "NotDelivered"
+    assert (program.api.removed, program.has(IVVB11)) == ([], True)
 
 
 def test_a_late_master_leaves_the_feeder_waiting(program: Program) -> None:
     program.follow(FEEDER_FUND, IVVB11)
     program.cvm.publish_month(NOVEMBER, CdaExcerpt().remove_fund(MASTER_FUND))
     assert program.run() == []
-    assert program.status(FEEDER_FUND) == "Not registered"
+    assert not program.has(FEEDER_FUND)
 
     program.cvm.publish_month(NOVEMBER, CdaExcerpt())
     assert program.run() == []
-    assert program.status(FEEDER_FUND) == "Released"
+    assert program.has(FEEDER_FUND)
 
-
-def test_the_screen_knows_when_the_file_does_not_say_which_assets_these_are(program: Program) -> None:
-    # Some managers write a number and the broker in the place of the name, and nothing else says what the asset is.
-    program.follow(IVVB11)
-    program.cvm.publish_month(
-        NOVEMBER,
-        CdaExcerpt().replace(";9000032;;2014-04-28;;;ISHARES CORE SP500;", ";82;;2014-04-28;;;BROKERNAMECU;"),
-    )
+    # If the master disappears later, what the feeder already had stays.
+    program.cvm.publish_month(NOVEMBER, CdaExcerpt().remove_fund(MASTER_FUND))
     assert program.run() == []
-    assert program.read(IVVB11)["presentation"] == "Unidentified"
-
-    program.cvm.publish_month(NOVEMBER, CdaExcerpt())
-    assert program.run() == []
-    assert program.read(IVVB11)["presentation"] == "SingleAsset"
+    assert (program.api.removed, program.has(FEEDER_FUND)) == ([], True)
 
 
 def test_a_number_in_the_place_of_the_name_is_the_ticker_of_the_month_before(program: Program) -> None:
@@ -318,7 +302,7 @@ def test_a_name_that_changes_in_the_list_changes_on_the_screen(program: Program)
     assert program.largest(FEEDER_FUND)["assetName"] == "Nome da Lista"
 
 
-def test_what_is_not_in_the_files_has_no_record(program: Program) -> None:
+def test_what_is_not_in_the_files_is_not_registered(program: Program) -> None:
     program.follow(BOVA11, "00000000000191", "TO BE DEFINED")
 
     assert program.run() == []
@@ -360,8 +344,7 @@ def test_works_with_what_is_already_here_when_cvm_has_problems(
 
     assert program.run() != []
 
-    assert len(program.sent()) == 12
-    assert program.status(BOVA11) == "Released"
+    assert ({cnpj for cnpj, _ in program.sent()}, len(program.sent())) == ({BOVA11}, 12)
 
 
 def test_what_the_api_did_not_take_goes_in_the_next_run(program: Program) -> None:
@@ -380,13 +363,13 @@ def test_a_stricter_limit_takes_the_portfolio_back(program: Program) -> None:
     program.follow(FEEDER_FUND, IVVB11)
     program.cvm.publish_month(NOVEMBER, hide_in_master("17086996.08", left="63253635.27"))
     program.run()
-    assert program.status(FEEDER_FUND) == "Released until 2027-02-28"
+    assert program.has(FEEDER_FUND)
 
-    limits = ReleaseLimits(max_unavailable=Decimal("0.05"))
-    program.settings = replace(program.settings, release_limits=limits)
+    limits = SelectionLimits(max_unavailable=Decimal("0.05"))
+    program.settings = replace(program.settings, selection_limits=limits)
     assert program.run() == []
 
-    assert program.status(FEEDER_FUND) == "Hidden until 2027-02-28"
+    assert (program.api.removed, program.sent()) == ([(FEEDER_FUND, "2026-11-30")], set())
 
 
 def test_a_month_that_left_the_window_stays_as_it_was(program: Program) -> None:

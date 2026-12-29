@@ -62,7 +62,6 @@ def test_own_and_lent_shares_are_one_holding_and_liabilities_subtract() -> None:
         ("PAYABLE", HoldingKind.LIABILITY, -2),
     ]
     assert portfolio.holdings[1].quantity == 454
-    assert portfolio.undetailed_percentage == 0
 
 
 def test_a_future_counts_when_the_portfolio_only_closes_with_it() -> None:
@@ -70,7 +69,6 @@ def test_a_future_counts_when_the_portfolio_only_closes_with_it() -> None:
 
     future = portfolio.holdings[-1]
     assert (future.asset_key, future.kind, future.weight) == ("FUTURE|WDOF27", HoldingKind.ASSET, 2)
-    assert portfolio.undetailed_percentage == 0
 
 
 def test_a_future_declared_by_the_value_of_the_contract_stays_out_of_the_sum() -> None:
@@ -78,7 +76,7 @@ def test_a_future_declared_by_the_value_of_the_contract_stays_out_of_the_sum() -
 
     future = portfolio.holdings[-1]
     assert (future.asset_key, future.kind, future.weight) == ("SHORT|FUTURE|WDOF27", HoldingKind.DERIVATIVE, None)
-    assert (portfolio.holdings[0].weight, portfolio.undetailed_percentage) == (100, 0)
+    assert portfolio.holdings[0].weight == 100
 
 
 def test_futures_and_swaps_are_decided_apart() -> None:
@@ -94,21 +92,19 @@ def test_futures_and_swaps_are_decided_apart() -> None:
 
 
 @pytest.mark.parametrize(
-    ("total", "undetailed", "reason"),
+    ("total", "reason"),
     [
-        ("1000", "0", None),
-        ("960", "4", None),
-        ("1040", "-4", None),
-        ("940", "6", "The weights add up to 94.00 % of the net asset value."),
-        ("1288.7", "-28.87", "The weights add up to 128.87 % of the net asset value."),
+        ("1000", None),
+        ("950", None),
+        ("1050", None),
+        ("949.9", "The weights add up to 94.99 % of the net asset value."),
+        ("1288.7", "The weights add up to 128.87 % of the net asset value."),
     ],
 )
-def test_a_portfolio_that_misses_more_than_the_limit_is_rejected(
-    total: str, undetailed: str, reason: str | None
-) -> None:
+def test_a_portfolio_that_misses_more_than_the_limit_is_rejected(total: str, reason: str | None) -> None:
     portfolio = check(1000, share("VALE3", Decimal(total)))
 
-    assert (portfolio.undetailed_percentage, portfolio.rejection_reason) == (Decimal(undetailed), reason)
+    assert portfolio.rejection_reason == reason
     assert bool(portfolio.holdings) == (reason is None)
 
 
@@ -144,7 +140,7 @@ def test_what_is_hidden_is_part_of_the_sum_with_the_sign_of_its_group(prices: Sh
 
     assert portfolio.rejection_reason is None
     assert (portfolio.hidden_percentage, portfolio.gross_hidden_percentage) == (30, 40)
-    assert (portfolio.undetailed_percentage, portfolio.hidden_until) == (0, date(2027, 2, 28))
+    assert portfolio.hidden_until == date(2027, 2, 28)
 
 
 def test_a_quantity_that_disagrees_with_the_price_of_the_other_funds_is_dropped(prices: SharePrices) -> None:

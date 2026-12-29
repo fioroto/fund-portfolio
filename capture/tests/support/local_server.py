@@ -45,7 +45,7 @@ class LocalServer:
                 self.end_headers()
                 self.wfile.write(content[: len(content) // 2] if is_cut else content)
 
-            do_POST = do_PUT = do_GET  # noqa: N815 - http.server calls them by these names
+            do_POST = do_PUT = do_DELETE = do_GET  # noqa: N815 - http.server calls them by these names
 
             def log_message(self, *_: object) -> None:
                 """Keeps quiet."""

@@ -74,7 +74,6 @@ def name_foreign(key: AssetKey, said: Declarations) -> NamedAsset:
         asset_code=ticker,
         maturity_date=maturity_date,
         country=to_title_case(country) if country else None,
-        is_identified=(name or ticker) is not None,
     )
 
 

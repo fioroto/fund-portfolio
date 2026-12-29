@@ -68,7 +68,8 @@ def test_every_portfolio_of_the_excerpt_closes(read: Read) -> None:
     for declared in month.portfolios:
         portfolio = check(month, declared.fund.cnpj)
         assert portfolio.rejection_reason is None
-        assert abs(portfolio.undetailed_percentage) <= Decimal("0.5")
+        total = sum((holding.weight or Decimal(0) for holding in portfolio.holdings), Decimal(0))
+        assert abs(100 - total) <= Decimal("0.5")
 
 
 def test_ivvb11_is_a_single_foreign_etf(read: Read) -> None:

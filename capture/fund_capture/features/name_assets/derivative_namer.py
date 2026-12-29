@@ -108,7 +108,6 @@ class DerivativeNamer:
             asset_code=code,
             isin=said.most_common(lambda declared: declared.isin),
             maturity_date=maturity_date,
-            is_identified=name is not None,
         )
 
     def name_future(self, key: AssetKey, said: Declarations) -> NamedAsset:
@@ -139,7 +138,6 @@ class DerivativeNamer:
             f"Termo {name}" if name else "Operação a termo",
             wording.join(code, "operação a termo") if name else None,
             asset_code=code,
-            is_identified=name is not None,
         )
 
     def _find_forward_underlying(self, said: Declarations) -> str | None:
@@ -182,7 +180,7 @@ def name_swap(key: AssetKey, said: Declarations) -> NamedAsset:
     text = said.most_common(lambda declared: declared.declared_name)
     sides = [side.strip() for side in text.split(" X ")] if text else []
     if all(side == _OTHER_INDEX for side in sides):
-        return NamedAsset(key, AssetType.SWAP, "Swap", is_identified=False)
+        return NamedAsset(key, AssetType.SWAP, "Swap")
     return NamedAsset(key, AssetType.SWAP, f"Swap {' x '.join(_SWAP_INDEXES.get(side, side) for side in sides)}")
 
 
@@ -193,7 +191,7 @@ def _name_future_by_text(key: AssetKey, code: str | None, text: str | None) -> N
         name = f"de {_FUTURE_UNDERLYINGS[match['contract']]}"
     else:
         name = free_text.to_name(text) if text else "não identificado"
-    return NamedAsset(key, AssetType.FUTURE, f"Futuro {name}", asset_code=code, is_identified=text is not None)
+    return NamedAsset(key, AssetType.FUTURE, f"Futuro {name}", asset_code=code)
 
 
 def _find_index(text: str) -> str | None:

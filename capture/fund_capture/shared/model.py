@@ -52,23 +52,6 @@ class HoldingKind(StrEnum):
 _KIND_ORDER = {kind: order for order, kind in enumerate(HoldingKind)}
 
 
-class Presentation(StrEnum):
-    """What explains the fund to the investor."""
-
-    #: The list of assets.
-    HOLDINGS = "Holdings"
-
-    #: One asset, such as the foreign ETF that the fund buys to follow its index. The rest is small change.
-    SINGLE_ASSET = "SingleAsset"
-
-    #: Futures, for all of the fund or for part of it. They have no weight, and the list shows the money that guarantees
-    #: them.
-    FUTURES = "Futures"
-
-    #: Nothing: the file does not say which assets these are.
-    UNIDENTIFIED = "Unidentified"
-
-
 class ListedFund(NamedTuple):
     """A fund whose portfolio is wanted."""
 
@@ -112,9 +95,6 @@ class Portfolio:
 
     #: When everything hidden becomes visible.
     hidden_until: date | None
-
-    #: What is missing for the sum to reach 100.
-    undetailed_percentage: Decimal
 
     #: Why the portfolio cannot be shown, or None.
     rejection_reason: str | None
@@ -185,9 +165,6 @@ class NamedAsset(NamedTuple):
     country: str | None = None
     held_fund_cnpj: Cnpj | None = None
 
-    #: False when the file says neither the name of the asset nor who issued it.
-    is_identified: bool = True
-
 
 @dataclass(frozen=True, slots=True)
 class ExpandedPortfolio:
@@ -199,15 +176,17 @@ class ExpandedPortfolio:
     #: Net share hidden here and in the funds that were opened.
     hidden_percentage: Decimal
 
-    #: When everything hidden becomes visible.
+    #: When it becomes visible. None when nothing is hidden.
     hidden_until: date | None
-
-    #: What is missing for the sum to reach 100.
-    undetailed_percentage: Decimal
 
     #: What the investor cannot see this month: hidden here or in any fund inside, or in a fund that is late.
     unavailable_percentage: Decimal
-    presentation: Presentation
+
+    #: When the hidden part of it becomes visible.
+    unavailable_until: date | None
+
+    #: The part of it that is in funds that are late.
+    late_percentage: Decimal
 
     #: In the order of the screen.
     holdings: tuple[Holding, ...]
@@ -226,51 +205,31 @@ class Delivery(NamedTuple):
 Deliveries = Mapping[date, Mapping[Cnpj, Delivery]]
 
 
-class BlockReason(StrEnum):
-    """Why the portfolio of a month is not released."""
-
-    #: The manager hides too much, in the fund or in one inside it.
-    HIDDEN = "Hidden"
-
-    #: The portfolio fails the checks.
-    REJECTED = "Rejected"
-
-    #: The fund, or one inside it, is late.
-    NOT_DELIVERED = "NotDelivered"
-
-
 @dataclass(frozen=True, slots=True)
-class ReleasedPortfolio:
-    """What the screen may show of a fund in a month. The percentages go from 0 to 100."""
+class FinalPortfolio:
+    """What the API keeps of a fund in a month. The percentages go from 0 to 100."""
 
     cnpj: Cnpj
     reference_date: date
     fund_name: str
     net_asset_value: Decimal
-    hidden_percentage: Decimal
-    hidden_until: date | None
-    undetailed_percentage: Decimal
-    presentation: Presentation
 
-    #: The last day on the screen.
-    display_until: date
+    #: Net share that the manager hides. It is not among the holdings.
+    hidden_percentage: Decimal
+
+    #: When it becomes visible. None when nothing is hidden.
+    hidden_until: date | None
 
     #: In the order of the screen.
     holdings: tuple[Holding, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class BlockedPortfolio:
-    """Why there is nothing to show of a fund in a month."""
+class Selection:
+    """What a run decided about the portfolios of the funds of the list."""
 
-    cnpj: Cnpj
-    reference_date: date
-    fund_name: str
-    reason: BlockReason
-    detail: str | None = None
+    #: Good enough to be shown.
+    chosen: Sequence[FinalPortfolio]
 
-    #: When what is hidden becomes visible.
-    hidden_until: date | None = None
-
-
-PortfolioRecord = ReleasedPortfolio | BlockedPortfolio
+    #: The fund and the month of those that are not. If the API has one of them, from when it was good, it has to go.
+    refused: Sequence[tuple[Cnpj, date]]

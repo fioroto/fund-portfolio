@@ -4,30 +4,27 @@ A fund that delivers late, or that stops hiding, changes the portfolios of all t
 again in every run.
 """
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable
 from datetime import date
 
 from fund_capture.features.expand_portfolios.look_through import ExpansionLimits, expand
 from fund_capture.features.expand_portfolios.month_view import view_month
-from fund_capture.shared.asset_key import AssetKey
 from fund_capture.shared.cnpj import Cnpj
-from fund_capture.shared.model import Deliveries, ExpandedPortfolio, ImportedMonth, ListedFund, NamedAsset
+from fund_capture.shared.model import Deliveries, ExpandedPortfolio, ImportedMonth, ListedFund
 from fund_capture.shared.months import end_of_month
 
 
 def expand_portfolios(
     months: Iterable[ImportedMonth],
     deliveries: Deliveries,
-    assets: Mapping[AssetKey, NamedAsset],
     fund_list: Collection[ListedFund],
     limits: ExpansionLimits,
 ) -> list[ExpandedPortfolio]:
     """The portfolios that were rejected are left out."""
-    unidentified = {key for key, asset in assets.items() if not asset.is_identified}
     portfolios = []
     for month in months:
         late_funds = _find_late_funds(month.reference_date, deliveries)
-        view = view_month(month.reference_date, month.portfolios, late_funds, unidentified)
+        view = view_month(month.reference_date, month.portfolios, late_funds)
         portfolios += [expand(fund.cnpj, view, limits) for fund in fund_list if fund.cnpj in view.funds]
     return portfolios
 

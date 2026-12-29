@@ -1,4 +1,4 @@
-"""What the API receives about a fund in a month."""
+"""What the API receives about the portfolio of a fund in a month."""
 
 import hashlib
 import json
@@ -7,15 +7,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-import fund_capture
 from fund_capture.shared.asset_key import AssetKey
-from fund_capture.shared.cvm_catalog import portfolio_file
-from fund_capture.shared.model import BlockedPortfolio, Holding, NamedAsset, PortfolioRecord
+from fund_capture.shared.model import FinalPortfolio, Holding, NamedAsset
 
 #: Longer texts are cut to the size of the column where they are kept.
 _MAX_LENGTHS = {
     "fundName": 250,
-    "blockDetail": 250,
     "assetCode": 60,
     "isin": 12,
     "assetName": 250,
@@ -26,41 +23,17 @@ _MAX_LENGTHS = {
 }
 
 
-def to_content(record: PortfolioRecord, assets: Mapping[AssetKey, NamedAsset]) -> dict[str, Any]:
-    if isinstance(record, BlockedPortfolio):
-        return _write(
-            fundName=record.fund_name,
-            isReleased=False,
-            blockReason=record.reason,
-            blockDetail=record.detail,
-            hiddenUntil=record.hidden_until,
-        )
-    return _write(
-        fundName=record.fund_name,
-        isReleased=True,
-        netAssetValue=record.net_asset_value,
-        hiddenPercentage=record.hidden_percentage,
-        hiddenUntil=record.hidden_until,
-        undetailedPercentage=record.undetailed_percentage,
-        presentation=record.presentation,
-        displayUntil=record.display_until,
-        holdings=[_to_holding(holding, assets[holding.asset_key]) for holding in record.holdings],
+def to_content(portfolio: FinalPortfolio, assets: Mapping[AssetKey, NamedAsset]) -> dict[str, Any]:
+    """The hash changes only when something else does."""
+    content = _write(
+        fundName=portfolio.fund_name,
+        netAssetValue=portfolio.net_asset_value,
+        hiddenPercentage=portfolio.hidden_percentage,
+        hiddenUntil=portfolio.hidden_until,
+        holdings=[_to_holding(holding, assets[holding.asset_key]) for holding in portfolio.holdings],
     )
-
-
-def compute_hash(content: Mapping[str, Any]) -> str:
-    """Changes only when something that the API keeps changes."""
-    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
-
-
-def add_origin(content: Mapping[str, Any], reference_date: date) -> dict[str, Any]:
-    """The content and where it came from. A new version of the program does not send everything again."""
-    return {
-        **content,
-        "sourceFile": portfolio_file(reference_date).name,
-        "scriptVersion": fund_capture.__version__,
-        "contentHash": compute_hash(content),
-    }
+    content["contentHash"] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    return content
 
 
 def _to_holding(holding: Holding, asset: NamedAsset) -> dict[str, Any]:

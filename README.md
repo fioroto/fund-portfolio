@@ -4,8 +4,8 @@ Traz da CVM as carteiras dos ETFs e fundos de uma lista e as grava em SQL Server
 
 São duas partes:
 
-- **Um script em Python**, em [`capture`](capture), com toda a regra: baixa os arquivos, trata os dados e decide quais carteiras estão liberadas.
-- **Uma API em .NET**, em [`src`](src), que só grava e lê. Cada carteira já chega marcada como liberada ou não.
+- **Um script em Python**, em [`capture`](capture), com toda a regra: baixa os arquivos, trata os dados e separa as carteiras que podem ir à tela.
+- **Uma API em .NET**, em [`src`](src), que grava, lê e apaga em duas tabelas, sem refazer nenhuma conta.
 
 Elas rodam em lugares diferentes: o script, em uma máquina que acessa a CVM; a API, perto do banco.
 
@@ -17,7 +17,7 @@ No arquivo da CVM, o BOVA11 tem duas linhas de `BBAS3`, uma das ações em carte
 
 | Documento | O que traz |
 |---|---|
-| [docs/view-contract.md](docs/view-contract.md) | As views que a tela lê |
+| [docs/reading-portfolios.md](docs/reading-portfolios.md) | Para quem faz a tela: as duas tabelas, as consultas e o que fica no código dela |
 | [docs/openapi.json](docs/openapi.json) | As chamadas da API |
 | [docs/import-flow.md](docs/import-flow.md) | O caminho da carteira, da CVM até a tela, em dois desenhos |
 
@@ -33,17 +33,16 @@ Roda uma vez por dia. Sete pastas de `capture/fund_capture/features` trabalham e
 | `import_portfolios` | Lê as carteiras dos fundos da lista e dos fundos em que eles investem, e confere se somam 100% |
 | `match_issuers` | Descobre que empresa emitiu cada ação e debênture |
 | `name_assets` | Monta nome, descrição, emissor e setor |
-| `expand_portfolios` | Troca a cota de um fundo pelo que há dentro dele e diz como mostrar o resultado |
-| `release_portfolios` | Decide se a carteira está liberada e até que dia ela fica na tela |
-| `send_portfolios` | Compara com o que a API já tem e envia só o que mudou |
+| `expand_portfolios` | Troca a cota de um fundo pelo que há dentro dele |
+| `select_portfolios` | Separa as carteiras que podem ir à tela das que não podem |
+| `send_portfolios` | Compara com o que a API já tem, envia só o que mudou e apaga o que deixou de valer |
 
-- **Carteira que não soma, está oculta, tem os preços de outro mês ou repete a do mês anterior não é liberada.** Ela vai à API sem números, só com o motivo, e a tela segue com a última boa. Repetida é a que tem o mesmo patrimônio da anterior, até o centavo.
+- **Carteira que não soma 100%, que a gestora oculta em mais de 20%, que tem os preços de outro mês ou que repete a do mês anterior não é gravada.** O log diz o motivo de cada uma, e o fundo segue com a última boa. Repetida é a que tem o mesmo patrimônio da anterior, até o centavo.
 - **Rodar de novo não muda nada.** O script refaz as contas dos últimos 12 meses e envia só a diferença. Se um dia falhar, o seguinte recupera. Um fundo novo na lista ganha os 12 meses, e uma regra corrigida vale para todos eles.
-- **A tela só mostra o que a CVM ainda tem.** Se a gestora oculta uma carteira que estava liberada, ou a troca por outra que não soma, ela sai da tela e volta o último mês bom.
-- **Se a gestora oculta as carteiras novas, a última aberta continua na tela, com a data dela.** Há gestora de ETF que oculta cada uma por 90 dias. Por isso a de um ETF fica até o fim do quinto mês depois do dela, e `pub.vw_Coverage` diz até quando a seguinte está oculta.
-- **Carteira velha demais sai da tela sozinha.** As views conferem a data, então ela sai mesmo que o script pare de rodar.
+- **Uma carteira gravada também pode sair.** Se a gestora a oculta depois, ou a troca por outra que não soma, o script a apaga, e o fundo volta ao último mês bom. As de mais de 12 meses ficam como estão.
+- **Se a gestora oculta as carteiras novas, a última aberta continua no banco, com a data dela.** Há gestora de ETF que oculta cada uma por 90 dias. Por quanto tempo mostrar uma carteira antiga é escolha da tela.
 - **Mudança de formato não passa calada.** O script recusa o arquivo inteiro, usa a versão anterior dele e termina com erro se faltar uma coluna, se aparecer um tipo de aplicação que ele não conhece, se um fundo da lista tiver posições e não tiver patrimônio, ou se a maioria das carteiras não fechar.
-- **Um erro grande não esvazia a tela.** Quando mais de 20% das carteiras liberadas seriam bloqueadas de uma vez, o script não envia nada e termina com erro.
+- **Um erro grande não esvazia a tela.** Quando mais de 20% das carteiras gravadas seriam apagadas de uma vez, o script não envia nada e termina com erro.
 
 FII não entra: a CVM o publica em outros arquivos. FIDC e FIP só entram quando estão no mesmo zip dos fundos; em novembro de 2026 eram 663 e 89.
 
@@ -52,7 +51,7 @@ FII não entra: a CVM o publica em outros arquivos. FIDC e FIP só entram quando
 | Chamada | O que faz |
 |---|---|
 | `GET /funds` | Devolve a sua lista de fundos |
-| `GET /portfolios` | Devolve o que está gravado, sem os números: fundo, mês, se está liberada e por que não |
+| `GET /portfolios` | Diz quais carteiras estão gravadas: fundo, mês e o hash do conteúdo, com que o script descobre o que mudou |
 | `PUT /funds/{cnpj}/portfolios/{referenceDate}` | Grava a carteira inteira de um fundo em um mês, no lugar da que havia |
 | `GET` no mesmo endereço | Devolve a carteira |
 | `DELETE` no mesmo endereço | Apaga a carteira |
@@ -60,16 +59,10 @@ FII não entra: a CVM o publica em outros arquivos. FIDC e FIP só entram quando
 - **Ela confere a forma, não o conteúdo.** Recusa campo que falta, texto comprido demais, CNPJ com 13 posições e data que não é fim de mês. Quem diz se a soma fecha é o script.
 - **Grava tudo ou nada.** A carteira e os ativos entram na mesma transação. Se algo falha no meio, fica a versão anterior.
 - **Só entra quem tem o papel `Portfolios.Write` no token.**
-- **O banco guarda cada versão trocada ou apagada**, com o dia e a hora em UTC. Para ver como a carteira de novembro estava em 10/12:
 
-  ```sql
-  select SortOrder, AssetName, Weight
-  from portfolio.Holding for system_time as of '2026-12-10T12:00:00'
-  where Cnpj = '10406511000161' and ReferenceDate = '2026-11-30'
-  order by SortOrder;
-  ```
+As tabelas são duas: `portfolio.Portfolio`, com uma linha por fundo e mês, e `portfolio.Holding`, com os ativos. A tela lê as duas direto no banco, e [Como ler as carteiras](docs/reading-portfolios.md) traz as consultas.
 
-As tabelas são duas: `portfolio.Portfolio`, com uma linha por fundo e mês, e `portfolio.Holding`, com os ativos. A tela não as lê: lê as quatro views do schema `pub`.
+**Não há histórico de correções.** Quando a CVM refaz uma carteira, a nova toma o lugar da anterior.
 
 ## Rodar no seu computador
 
@@ -101,7 +94,7 @@ Você precisa do Docker, do SDK do .NET 10 e do Python 3.11 ou mais novo, que no
 4. Veja o resultado, na raiz do projeto:
 
    ```sh
-   docker compose exec sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Local_123456 -d FundPortfolio -Q "select top 10 AssetName, AssetDescription, Weight from pub.vw_LookThroughHolding where Ticker = 'BOVA11' order by SortOrder"
+   docker compose exec sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Local_123456 -d FundPortfolio -Q "select top 10 AssetName, AssetDescription, Weight from portfolio.Holding where Cnpj = '10406511000161' order by ReferenceDate desc, SortOrder"
    ```
 
 O script sai com 0 se tudo deu certo, 1 se algo falhou e 2 se a configuração está errada. O log diz o que falhou.
@@ -164,7 +157,7 @@ ruff check . && ruff format --check . && mypy && pytest
 
 7. **Endereço.** O chart cria só o Service `fund-portfolio-api`, na porta 80 do cluster. Leve até ele o gateway da empresa, com HTTPS, e libere só a máquina do script. O gateway precisa aceitar corpos de 2 MB: na lista de teste, uma em cada oito carteiras passa de 128 KB, o padrão do [WAF do Application Gateway](https://learn.microsoft.com/en-us/troubleshoot/azure/application-gateway/http-response-codes), e a maior tem 1,1 MB, acima do padrão do [ingress-nginx](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/), que é 1 MB.
 
-Se a tabela da lista estiver em outro banco, ou em um schema que não é do `dbo`, dê `select` nela às três identidades: migração, API e tela. No Azure SQL Database, a tabela precisa estar no mesmo banco.
+Se a tabela da lista estiver em outro banco, ou em um schema que não é do `dbo`, dê `select` nela às identidades da migração e da API. No Azure SQL Database, a tabela precisa estar no mesmo banco.
 
 ### O script, na máquina que acessa a CVM
 
@@ -182,7 +175,7 @@ Se a tabela da lista estiver em outro banco, ou em um schema que não é do `dbo
 
 ## Configuração
 
-A do script fica em `settings.toml`. O [arquivo de exemplo](capture/settings.example.toml) explica cada chave e traz o valor padrão, inclusive dos limites que decidem se uma carteira está liberada. Um nome que o script não conhece é erro, para que um limite com uma letra trocada não seja ignorado.
+A do script fica em `settings.toml`. O [arquivo de exemplo](capture/settings.example.toml) explica cada chave e traz o valor padrão, inclusive dos limites que decidem se uma carteira é gravada. Um nome que o script não conhece é erro, para que um limite com uma letra trocada não seja ignorado.
 
 A da API vem de variáveis de ambiente, com `__` no lugar de `:`. O chart cuida das obrigatórias; as demais entram em `settings`.
 
@@ -200,7 +193,7 @@ As duas partes são divididas em fatias (vertical slice): cada pasta de `feature
 
 **Uma regra nova** entra só no script:
 
-1. Crie a pasta em `capture/fund_capture/features`, com o nome do que ela faz: verbo e substantivo. `release_portfolios` é a menor e serve de modelo.
+1. Crie a pasta em `capture/fund_capture/features`, com o nome do que ela faz: verbo e substantivo. `select_portfolios` é a menor e serve de modelo.
 2. Ponha nela um `handler.py`, com uma função que recebe o que as fatias anteriores montaram e devolve o resultado. A regra fica em módulos que não tocam em rede nem disco.
 3. Chame a função em `capture/fund_capture/pipeline.py`, na posição dela.
 4. Escreva os testes na mesma pasta em `capture/tests/features`, com um trecho real do arquivo da CVM.
@@ -208,10 +201,11 @@ As duas partes são divididas em fatias (vertical slice): cada pasta de `feature
 
 **Um campo novo** passa pelas duas partes:
 
-1. Crie um script SQL com o próximo número em `src/FundPortfolio.Api/Features/MigrateDatabase/Scripts`. Script numerado roda uma vez, então não mude um que já foi para produção. Os que começam com `R` descrevem views e rodam em toda migração: se a tela usa o campo, inclua-o em `R020_PublicViews.sql` e em [docs/view-contract.md](docs/view-contract.md).
+1. Crie um script SQL com o próximo número em `src/FundPortfolio.Api/Features/MigrateDatabase/Scripts`. Script numerado roda uma vez, então não mude um que já foi para produção. O que começa com `R` descreve a view da lista de fundos e roda em toda migração.
 2. Inclua o campo em `src/FundPortfolio.Api/Contract` e no SQL de `SavePortfolio` e `ReadPortfolio`.
 3. Rode `dotnet test`. O teste do contrato falha e diz que arquivo copiar para `docs/openapi.json`.
 4. Inclua o campo em `capture/fund_capture/features/send_portfolios/content.py`. Os testes do script conferem com `docs/openapi.json` tudo o que ele envia.
+5. Descreva o campo em [docs/reading-portfolios.md](docs/reading-portfolios.md).
 
 Instale a API antes do script: ela recusa campo que não conhece.
 

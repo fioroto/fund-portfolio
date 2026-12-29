@@ -60,16 +60,8 @@ class MonthView:
     #: deliver once per quarter.
     late_funds: Set[Cnpj]
 
-    #: Assets of which the files say neither the name nor the issuer.
-    unidentified_assets: Set[AssetKey]
 
-
-def view_month(
-    reference_date: date,
-    portfolios: Iterable[Portfolio],
-    late_funds: Set[Cnpj],
-    unidentified_assets: Set[AssetKey],
-) -> MonthView:
+def view_month(reference_date: date, portfolios: Iterable[Portfolio], late_funds: Set[Cnpj]) -> MonthView:
     funds = {
         portfolio.cnpj: Fund(
             portfolio.cnpj,
@@ -93,4 +85,4 @@ def view_month(
         for portfolio in portfolios
         if portfolio.rejection_reason is None
     }
-    return MonthView(reference_date, funds, late_funds, unidentified_assets)
+    return MonthView(reference_date, funds, late_funds)

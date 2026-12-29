@@ -9,7 +9,7 @@ from fund_capture.features.expand_portfolios.handler import expand_portfolios
 from fund_capture.features.import_portfolios.handler import import_portfolios
 from fund_capture.features.match_issuers.handler import match_issuers
 from fund_capture.features.name_assets.handler import name_assets
-from fund_capture.features.release_portfolios.handler import release_portfolios
+from fund_capture.features.select_portfolios.handler import select_portfolios
 from fund_capture.features.send_portfolios.handler import send_portfolios
 from fund_capture.settings import Settings
 from fund_capture.shared.access_token import AccessToken
@@ -37,11 +37,11 @@ def run(settings: Settings, today: date) -> list[str]:
         imported = import_portfolios(store, today, fund_list, settings.import_limits, executor)
     issuers, refused_files = match_issuers(store, today, imported.months)
     assets = name_assets(imported.months, issuers, fund_list)
-    expanded = expand_portfolios(imported.months, imported.deliveries, assets, fund_list, settings.expansion_limits)
-    records = release_portfolios(imported.months, expanded, imported.deliveries, fund_list, settings.release_limits)
+    expanded = expand_portfolios(imported.months, imported.deliveries, fund_list, settings.expansion_limits)
+    selection = select_portfolios(imported.months, expanded, fund_list, settings.selection_limits)
     return [
         *failures,
         *imported.failures,
         *refused_files,
-        *send_portfolios(api, records, assets, settings.send_limits),
+        *send_portfolios(api, selection, assets, settings.send_limits),
     ]

@@ -14,7 +14,7 @@
     <File Path="compose.yaml" />
     <File Path="deploy/Dockerfile" />
     <File Path="docs/openapi.json" />
-    <File Path="docs/view-contract.md" />
+    <File Path="docs/reading-portfolios.md" />
     <File Path="global.json" />
   </Folder>
 </Solution>

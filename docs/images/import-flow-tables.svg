@@ -1,18 +1,17 @@
-<svg width="520" height="1462" viewBox="3 0 394 1108" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="import-flow-tables-title import-flow-tables-desc">
+<svg width="520" height="1436" viewBox="3 0 394 1088" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="import-flow-tables-title import-flow-tables-desc">
     <title id="import-flow-tables-title">Pastas, API e tabelas da importação das carteiras</title>
-    <desc id="import-flow-tables-desc">O script em Python roda todo dia às 9h, na máquina que acessa a CVM. Ele pede a lista de fundos à API e roda sete pastas em ordem: download_source_files, import_portfolios, match_issuers, name_assets, expand_portfolios, release_portfolios e send_portfolios. A última envia as carteiras à API em .NET, que grava nas tabelas Portfolio e Holding. A API da tela lê só as quatro views do schema pub.</desc>
+    <desc id="import-flow-tables-desc">O script em Python roda todo dia às 9h, na máquina que acessa a CVM. Ele pede a lista de fundos à API e roda sete pastas em ordem: download_source_files, import_portfolios, match_issuers, name_assets, expand_portfolios, select_portfolios e send_portfolios. A última envia as carteiras à API em .NET, que grava nas tabelas Portfolio e Holding. A API da tela lê as duas.</desc>
     <defs>
         <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#55575c"/></marker>
         <marker id="arrow-accent" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse"><polygon points="0 0, 10 4, 0 8" fill="#0a0a0a"/></marker>
     </defs>
-    <rect x="3" width="394" height="1108" fill="#ffffff"/>
+    <rect x="3" width="394" height="1088" fill="#ffffff"/>
     <g font-family="'Inter', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif">
         <rect x="3" y="0" width="393" height="3" fill="#0a0a0a"/>
         <rect x="228" y="116.0" width="168" height="68.0" fill="#f6f6f4"/>
         <rect x="228" y="228.0" width="168" height="432.0" fill="#f6f6f4"/>
         <rect x="3" y="820" width="393" height="3" fill="#0a0a0a"/>
         <rect x="228" y="872" width="168" height="96" fill="#f6f6f4"/>
-        <rect x="228" y="1000" width="168" height="104" fill="#f6f6f4"/>
         <line x1="92" y1="88" x2="92" y2="112" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
         <line x1="92" y1="200" x2="92" y2="224" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
         <line x1="92" y1="312" x2="92" y2="336" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
@@ -28,8 +27,7 @@
         <line x1="180" y1="632" x2="236" y2="632" stroke="#55575c" stroke-width="1" marker-end="url(#arrow)"/>
         <line x1="92" y1="752" x2="92" y2="872" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
         <line x1="180" y1="928" x2="236" y2="928" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
-        <line x1="312" y1="968" x2="312" y2="1000" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
-        <line x1="236" y1="1060" x2="180" y2="1060" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
+        <line x1="312" y1="968" x2="312" y2="1008" stroke="#0a0a0a" stroke-width="2" marker-end="url(#arrow-accent)"/>
         <g font-size="8.5" font-weight="700" letter-spacing="0.08em" fill="#55575c">
             <rect x="186" y="136" width="36" height="12" fill="#ffffff"/>
             <text x="204" y="145" text-anchor="middle">GRAVA</text>
@@ -39,8 +37,8 @@
             <text x="102" y="790">ENVIA</text>
             <rect x="186" y="908" width="36" height="12" fill="#ffffff"/>
             <text x="204" y="917" text-anchor="middle">GRAVA</text>
-            <rect x="194" y="1040" width="20" height="12" fill="#ffffff"/>
-            <text x="204" y="1049" text-anchor="middle">LÊ</text>
+            <rect x="322" y="982" width="14" height="12" fill="#ffffff"/>
+            <text x="322" y="991">LÊ</text>
         </g>
         <rect x="4" y="48" width="176" height="40" rx="20" fill="#f6f6f4" stroke="#737373" stroke-width="1"/>
         <rect x="4" y="112" width="176" height="88" rx="2" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
@@ -58,8 +56,7 @@
         <rect x="236" y="612.0" width="152" height="40" rx="2" fill="#ffffff" stroke="#55575c" stroke-width="1"/>
         <rect x="4" y="872" width="176" height="96" rx="2" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
         <rect x="236" y="896" width="152" height="64" rx="2" fill="#ffffff" stroke="#55575c" stroke-width="1"/>
-        <rect x="236" y="1024" width="152" height="72" rx="2" fill="#fff6cc" stroke="#0a0a0a" stroke-width="1"/>
-        <rect x="4" y="1024" width="176" height="72" rx="32" fill="#f9c900" stroke="#0a0a0a" stroke-width="1.2"/>
+        <rect x="228" y="1008" width="168" height="72" rx="32" fill="#f9c900" stroke="#0a0a0a" stroke-width="1.2"/>
         <text x="4" y="18" font-size="12" font-weight="700" fill="#0a0a0a">Script em Python</text>
         <text x="4" y="33" font-size="10" fill="#55575c">roda todo dia às 9h, na máquina que acessa a CVM</text>
         <text x="92" y="65" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">pede a lista de fundos à API</text>
@@ -81,9 +78,9 @@
         <text x="92" y="534" font-size="11" font-weight="600" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">expand_portfolios</text>
         <text x="92" y="551" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">troca a cota de um fundo</text>
         <text x="92" y="564" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">pelo que há dentro dele</text>
-        <text x="92" y="622" font-size="11" font-weight="600" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">release_portfolios</text>
-        <text x="92" y="639" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">decide se a carteira</text>
-        <text x="92" y="652" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">está liberada</text>
+        <text x="92" y="622" font-size="11" font-weight="600" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">select_portfolios</text>
+        <text x="92" y="639" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">separa as carteiras</text>
+        <text x="92" y="652" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">que podem ir à tela</text>
         <text x="92" y="710" font-size="11" font-weight="600" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">send_portfolios</text>
         <text x="92" y="727" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">compara com o que a API tem</text>
         <text x="92" y="740" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">e envia só o que mudou</text>
@@ -99,8 +96,8 @@
         <text x="312" y="465.9" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">textos de cada ativo</text>
         <text x="312" y="539.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">ExpandedPortfolio</text>
         <text x="312" y="553.9" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">carteira com fundos abertos</text>
-        <text x="312" y="627.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">ReleasedPortfolio</text>
-        <text x="312" y="642.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">BlockedPortfolio</text>
+        <text x="312" y="627.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">Selection</text>
+        <text x="312" y="641.9" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">as que ficam e as que saem</text>
         <text x="228" y="838" font-size="12" font-weight="700" fill="#0a0a0a">API em .NET e SQL Server</text>
         <text x="228" y="853" font-size="10" fill="#55575c">na rede da empresa</text>
         <text x="92" y="896" font-size="12" font-weight="600" fill="#0a0a0a" text-anchor="middle">API de cadastro</text>
@@ -111,13 +108,9 @@
         <text x="312" y="916.4" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">Portfolio</text>
         <text x="312" y="931.4" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">Holding</text>
         <text x="312" y="945.4" font-size="10" font-weight="400" fill="#55575c" text-anchor="middle">carteiras e ativos</text>
-        <text x="236" y="1015" font-size="8.5" font-weight="700" letter-spacing="0.1em" fill="#55575c">SCHEMA <tspan font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="500" letter-spacing="0" fill="#0a0a0a">pub</tspan></text>
-        <text x="312" y="1040.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">vw_CurrentPortfolio</text>
-        <text x="312" y="1055.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">vw_LookThroughHolding</text>
-        <text x="312" y="1070.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">vw_HoldingHistory</text>
-        <text x="312" y="1085.9" font-size="10" font-weight="500" fill="#0a0a0a" text-anchor="middle" font-family="'Geist Mono', ui-monospace, Menlo, Consolas, monospace">vw_Coverage</text>
-        <text x="92" y="1057" font-size="12" font-weight="700" fill="#0a0a0a" text-anchor="middle">A API da tela</text>
-        <text x="92" y="1074" font-size="10" font-weight="400" fill="#0a0a0a" text-anchor="middle">lê as quatro views e mais nada</text>
+        <text x="312" y="1033" font-size="12" font-weight="700" fill="#0a0a0a" text-anchor="middle">A API da tela</text>
+        <text x="312" y="1050" font-size="10" font-weight="400" fill="#0a0a0a" text-anchor="middle">escolhe o mês e mostra</text>
+        <text x="312" y="1063" font-size="10" font-weight="400" fill="#0a0a0a" text-anchor="middle">a data e o que está oculto</text>
         <circle cx="22" cy="224" r="9" fill="#0a0a0a"/>
         <text x="22" y="227.6" font-size="10" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
         <circle cx="44" cy="224" r="9" fill="#0a0a0a"/>

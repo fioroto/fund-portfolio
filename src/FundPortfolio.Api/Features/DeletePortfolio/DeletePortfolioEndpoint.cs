@@ -10,8 +10,7 @@ internal static class DeletePortfolioEndpoint
     public static void MapDeletePortfolio(this IEndpointRouteBuilder routes) =>
         routes.MapDelete(PortfolioAddress.Route, HandleAsync)
             .WithSummary("Removes the portfolio of a fund in a month")
-            .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesValidationProblem();
 
     private static async Task<Results<NoContent, NotFound>> HandleAsync(
         [AsParameters] PortfolioAddress address, SqlConnectionFactory connections, CancellationToken cancellationToken)

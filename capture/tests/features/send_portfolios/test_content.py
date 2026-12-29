@@ -5,24 +5,12 @@ from decimal import Decimal
 
 import pytest
 
-import fund_capture
-from fund_capture.features.send_portfolios.content import add_origin, compute_hash, to_content
+from fund_capture.features.send_portfolios.content import to_content
 from fund_capture.shared import asset_key
 from fund_capture.shared.cnpj import Cnpj
-from fund_capture.shared.model import (
-    AssetType,
-    BlockedPortfolio,
-    BlockReason,
-    Holding,
-    HoldingKind,
-    NamedAsset,
-    Presentation,
-    ReleasedPortfolio,
-)
+from fund_capture.shared.model import AssetType, FinalPortfolio, Holding, HoldingKind, NamedAsset
 from tests.support.contract import find_error
 
-NOVEMBER = date(2026, 11, 30)
-ETF = Cnpj("10406511000161")
 SHARE, FUTURE = asset_key.equity("BBAS3"), asset_key.create("FUTURE", "DOLF27")
 
 NAMES = {
@@ -39,32 +27,28 @@ NAMES = {
     FUTURE: NamedAsset(FUTURE, AssetType.FUTURE, "Futuro de dólar", asset_code="DOLF27"),
 }
 
-RELEASED = ReleasedPortfolio(
-    cnpj=ETF,
-    reference_date=NOVEMBER,
+PORTFOLIO = FinalPortfolio(
+    cnpj=Cnpj("10406511000161"),
+    reference_date=date(2026, 11, 30),
     fund_name="ISHARES IBOVESPA",
     net_asset_value=Decimal("8283122873.20"),
-    hidden_percentage=Decimal(0),
-    hidden_until=None,
-    undetailed_percentage=Decimal("0.500000"),
-    presentation=Presentation.HOLDINGS,
-    display_until=date(2027, 4, 30),
+    hidden_percentage=Decimal("12.500000"),
+    hidden_until=date(2027, 2, 28),
     holdings=(
-        Holding(SHARE, HoldingKind.ASSET, Decimal(100), Decimal("2500.10"), Decimal("99.5")),
+        Holding(SHARE, HoldingKind.ASSET, Decimal(100), Decimal("2500.10"), Decimal("87.5")),
         Holding(FUTURE, HoldingKind.DERIVATIVE, None, Decimal("-0.50"), None),
     ),
 )
 
 
-def test_writes_a_released_portfolio_with_its_assets_in_the_order_of_the_screen() -> None:
-    assert to_content(RELEASED, NAMES) == {
+def test_writes_the_portfolio_with_its_assets_in_the_order_of_the_screen() -> None:
+    content = to_content(PORTFOLIO, NAMES)
+
+    assert content == {
         "fundName": "ISHARES IBOVESPA",
-        "isReleased": True,
         "netAssetValue": "8283122873.2",
-        "hiddenPercentage": "0",
-        "undetailedPercentage": "0.5",
-        "presentation": "Holdings",
-        "displayUntil": "2027-04-30",
+        "hiddenPercentage": "12.5",
+        "hiddenUntil": "2027-02-28",
         "holdings": [
             {
                 "holdingKind": "Asset",
@@ -77,7 +61,7 @@ def test_writes_a_released_portfolio_with_its_assets_in_the_order_of_the_screen(
                 "sector": "Bancos",
                 "quantity": "100",
                 "marketValue": "2500.1",
-                "weight": "99.5",
+                "weight": "87.5",
             },
             {
                 "holdingKind": "Derivative",
@@ -87,27 +71,18 @@ def test_writes_a_released_portfolio_with_its_assets_in_the_order_of_the_screen(
                 "marketValue": "-0.5",
             },
         ],
+        "contentHash": content["contentHash"],
     }
-
-
-def test_writes_a_blocked_portfolio_with_the_reason_and_no_figures() -> None:
-    blocked = BlockedPortfolio(
-        ETF, NOVEMBER, "ISHARES IBOVESPA", BlockReason.HIDDEN, "62.50 % is hidden.", date(2027, 2, 28)
-    )
-
-    assert to_content(blocked, {}) == {
-        "fundName": "ISHARES IBOVESPA",
-        "isReleased": False,
-        "blockReason": "Hidden",
-        "blockDetail": "62.50 % is hidden.",
-        "hiddenUntil": "2027-02-28",
-    }
-
-
-def test_the_text_is_ready_for_json() -> None:
-    content = add_origin(to_content(RELEASED, NAMES), NOVEMBER)
-
     assert json.loads(json.dumps(content)) == content
+    assert find_error("Portfolio", content) is None
+
+
+def test_leaves_out_what_is_empty() -> None:
+    content = to_content(replace(PORTFOLIO, hidden_percentage=Decimal(0), hidden_until=None, holdings=()), NAMES)
+
+    assert content.keys() == {"fundName", "netAssetValue", "hiddenPercentage", "holdings", "contentHash"}
+    assert (content["hiddenPercentage"], content["holdings"]) == ("0", [])
+    assert find_error("Portfolio", content) is None
 
 
 def test_cuts_the_texts_that_the_api_would_not_take() -> None:
@@ -117,10 +92,10 @@ def test_cuts_the_texts_that_the_api_would_not_take() -> None:
         FUTURE: NAMES[FUTURE],
     }
 
-    content = to_content(replace(RELEASED, fund_name=long), long_names)
+    content = to_content(replace(PORTFOLIO, fund_name=long), long_names)
 
     share = content["holdings"][0]
-    assert find_error("Portfolio", add_origin(content, NOVEMBER)) is None
+    assert find_error("Portfolio", content) is None
     assert len(content["fundName"]) == 250
     assert {name: len(text) for name, text in share.items() if long.startswith(text)} == {
         "assetName": 250,
@@ -145,21 +120,18 @@ def test_cuts_the_texts_that_the_api_would_not_take() -> None:
     ],
 )
 def test_writes_the_same_number_always_in_the_same_way(value: str, expected: str) -> None:
-    content = to_content(replace(RELEASED, net_asset_value=Decimal(value)), NAMES)
+    content = to_content(replace(PORTFOLIO, net_asset_value=Decimal(value)), NAMES)
 
     assert content["netAssetValue"] == expected
 
 
-def test_only_what_the_api_keeps_changes_the_hash(monkeypatch: pytest.MonkeyPatch) -> None:
-    content = to_content(RELEASED, NAMES)
-    same_numbers = replace(RELEASED, undetailed_percentage=Decimal("0.5"))
+def test_the_hash_changes_only_with_the_content() -> None:
+    def compute_hash(portfolio: FinalPortfolio, names: dict[asset_key.AssetKey, NamedAsset]) -> str:
+        return str(to_content(portfolio, names)["contentHash"])
+
+    same_numbers = replace(PORTFOLIO, hidden_percentage=Decimal("12.5"))
     renamed = {**NAMES, SHARE: NAMES[SHARE]._replace(asset_name="BB")}
 
-    assert compute_hash(to_content(same_numbers, NAMES)) == compute_hash(content)
-    assert compute_hash(to_content(RELEASED, renamed)) != compute_hash(content)
-
-    before = add_origin(content, NOVEMBER)
-    monkeypatch.setattr(fund_capture, "__version__", "99.0.0")
-    after = add_origin(content, NOVEMBER)
-    assert (before["sourceFile"], after["scriptVersion"]) == ("cda_fi_202611.zip", "99.0.0")
-    assert before["contentHash"] == after["contentHash"] == compute_hash(content)
+    before = compute_hash(PORTFOLIO, NAMES)
+    assert compute_hash(same_numbers, NAMES) == before
+    assert compute_hash(PORTFOLIO, renamed) != before

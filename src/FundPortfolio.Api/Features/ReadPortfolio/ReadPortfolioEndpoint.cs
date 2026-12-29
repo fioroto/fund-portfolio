@@ -16,8 +16,7 @@ internal static class ReadPortfolioEndpoint
         [AsParameters] PortfolioAddress address, SqlConnectionFactory connections, CancellationToken cancellationToken)
     {
         const string Sql = """
-            select FundName, IsReleased, BlockReason, BlockDetail, NetAssetValue, HiddenPercentage, UndetailedPercentage,
-                HiddenUntil, Presentation, DisplayUntil, SourceFile, ScriptVersion, ContentHash
+            select FundName, NetAssetValue, HiddenPercentage, HiddenUntil, ContentHash
             from portfolio.Portfolio
             where Cnpj = @Cnpj and ReferenceDate = @ReferenceDate;
 

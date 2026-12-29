@@ -12,13 +12,12 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from fund_capture.features.expand_portfolios.look_through import ExpansionLimits
-from fund_capture.features.expand_portfolios.presentation_selector import PresentationLimits
 from fund_capture.features.import_portfolios.portfolio_checker import Limits
-from fund_capture.features.release_portfolios.handler import ReleaseLimits
+from fund_capture.features.select_portfolios.handler import SelectionLimits
 from fund_capture.features.send_portfolios.handler import SendLimits
 from fund_capture.shared.access_token import Credentials
 
-_L = TypeVar("_L", Limits, ExpansionLimits, PresentationLimits, ReleaseLimits, SendLimits)
+_L = TypeVar("_L", Limits, ExpansionLimits, SelectionLimits, SendLimits)
 
 
 class SettingsError(Exception):
@@ -36,7 +35,7 @@ class Settings:
     processes: int
     import_limits: Limits
     expansion_limits: ExpansionLimits
-    release_limits: ReleaseLimits
+    selection_limits: SelectionLimits
     send_limits: SendLimits
 
 
@@ -59,8 +58,8 @@ def load_settings(path: Path, environment: Mapping[str, str]) -> Settings:
         folder=path.parent / capture.text("folder", "data"),
         processes=capture.count("processes", 4),
         import_limits=limits.fill(Limits()),
-        expansion_limits=limits.fill(ExpansionLimits(presentation=limits.fill(PresentationLimits()))),
-        release_limits=limits.fill(ReleaseLimits()),
+        expansion_limits=limits.fill(ExpansionLimits()),
+        selection_limits=limits.fill(SelectionLimits()),
         send_limits=limits.fill(SendLimits()),
     )
     for table in (api, cvm, capture, limits):
@@ -118,10 +117,8 @@ class _Table:
             default = getattr(limits, limit.name)
             if isinstance(default, Decimal):
                 changed[limit.name] = self.fraction(limit.name, default)
-            elif isinstance(default, int):
-                changed[limit.name] = self.count(limit.name, default)
             else:
-                changed[limit.name] = default
+                changed[limit.name] = self.count(limit.name, default)
         return type(limits)(**changed)
 
     def ignore(self, *keys: str) -> None:

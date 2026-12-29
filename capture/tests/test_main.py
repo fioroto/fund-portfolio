@@ -52,7 +52,7 @@ def test_leaves_with_0_when_everything_works(settings: Path, cvm: FakeCvm, api: 
     result = run("--settings", settings)
 
     assert (result.returncode, result.stderr) == (0, "")
-    assert f"INFO {2 * MONTHS} portfolios sent, of {2 * MONTHS}: {2 * MONTHS} Released." in result.stdout
+    assert f"INFO {2 * MONTHS} portfolios registered and 0 removed." in result.stdout
     assert len(api.portfolios) == 2 * MONTHS
     assert (settings.parent / "data").is_dir()
 

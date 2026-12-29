@@ -1,4 +1,4 @@
-"""Registers in the API what changed since the last run."""
+"""Leaves the API with the portfolios that this run chose: removes, creates and replaces what is different."""
 
 import logging
 from collections import Counter
@@ -7,104 +7,86 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from itertools import islice
+from itertools import chain, islice
 from typing import Any, NamedTuple
 
-from fund_capture.features.send_portfolios.content import add_origin, compute_hash, to_content
+from fund_capture.features.send_portfolios.content import to_content
 from fund_capture.shared.asset_key import AssetKey
 from fund_capture.shared.cnpj import Cnpj
 from fund_capture.shared.http_client import NoAnswerError, RefusedError
-from fund_capture.shared.model import BlockedPortfolio, BlockReason, NamedAsset, PortfolioRecord
-from fund_capture.shared.portfolio_api import PortfolioApi, RegisteredPortfolio
+from fund_capture.shared.model import FinalPortfolio, NamedAsset, Selection
+from fund_capture.shared.portfolio_api import PortfolioApi, Registered
 
 _CONNECTIONS = 8
 _BATCH_SIZE = 32
 
 _log = logging.getLogger(__name__)
 
-Registered = Mapping[tuple[Cnpj, date], RegisteredPortfolio]
-
 
 @dataclass(frozen=True, slots=True)
 class SendLimits:
-    #: Nothing is sent when more than this fraction of the released portfolios would be blocked at once. Managers do not
-    #: hide so much in a day: something changed in the files or in the program.
-    max_blocked_at_once: Decimal = Decimal("0.20")
+    #: Nothing is sent when more than this fraction of the portfolios that the API has would be removed at once.
+    #: Managers do not hide so much in a day: something changed in the files or in the program.
+    max_removed_at_once: Decimal = Decimal("0.20")
 
 
 class _Change(NamedTuple):
     cnpj: Cnpj
     reference_date: date
-    content: dict[str, Any]
+
+    #: None when the portfolio has to leave.
+    content: dict[str, Any] | None = None
+
+    @property
+    def action(self) -> str:
+        return "registered" if self.content else "removed"
 
 
 def send_portfolios(
-    api: PortfolioApi, records: Sequence[PortfolioRecord], assets: Mapping[AssetKey, NamedAsset], limits: SendLimits
+    api: PortfolioApi, selection: Selection, assets: Mapping[AssetKey, NamedAsset], limits: SendLimits
 ) -> list[str]:
     """Returns what went wrong. What was not sent goes in the next run."""
     registered = api.read_registered()
-    if failure := _find_too_many_blocked(records, registered, limits):
-        return [failure]
+    removals = [_Change(cnpj, month) for cnpj, month in selection.refused if (cnpj, month) in registered]
 
-    changes = _find_changes(records, registered, assets)
+    # The funds and months that this run did not look at do not count.
+    total = len(removals) + sum((item.cnpj, item.reference_date) in registered for item in selection.chosen)
+    if len(removals) > limits.max_removed_at_once * total:
+        return [f"{len(removals)} of the {total} portfolios in the API would be removed at once. Nothing was sent."]
+
+    changes = chain(removals, _find_different(selection.chosen, registered, assets))
     failures: list[str] = []
-    sent = 0
+    sent: Counter[str] = Counter()
     with ThreadPoolExecutor(_CONNECTIONS) as executor:
         while batch := list(islice(changes, _BATCH_SIZE)):
-            refused = [failure for failure in executor.map(lambda change: _send(api, change), batch) if failure]
+            results = list(executor.map(lambda change: _send(api, change), batch))
+            sent.update(change.action for change, failure in zip(batch, results, strict=True) if failure is None)
+            refused = [failure for failure in results if failure]
             failures += refused
-            sent += len(batch) - len(refused)
-            if len(refused) == len(batch):
-                failures.append("The API is not taking any portfolio. The rest was left for the next run.")
+            if len(refused) == _BATCH_SIZE:
+                failures.append("The API is refusing everything. The rest was left for the next run.")
                 break
-    _log.info("%d portfolios sent, of %d: %s.", sent, len(records), _summarize(records))
+    _log.info("%d portfolios registered and %d removed.", sent["registered"], sent["removed"])
     return failures
 
 
-def _find_changes(
-    records: Sequence[PortfolioRecord], registered: Registered, assets: Mapping[AssetKey, NamedAsset]
+def _find_different(
+    portfolios: Sequence[FinalPortfolio], registered: Registered, assets: Mapping[AssetKey, NamedAsset]
 ) -> Iterator[_Change]:
     """The newest months come first: if the run stops halfway, the screen already has what matters most."""
-    for record in sorted(records, key=lambda record: record.reference_date, reverse=True):
-        known = registered.get((record.cnpj, record.reference_date))
-        if known and _says_less(record, known):
-            continue
-        content = to_content(record, assets)
-        if known is None or known.content_hash != compute_hash(content):
-            yield _Change(record.cnpj, record.reference_date, add_origin(content, record.reference_date))
-
-
-def _says_less(record: PortfolioRecord, known: RegisteredPortfolio) -> bool:
-    """CVM may remake a month without a fund that was there. What the manager had delivered still counts."""
-    return _is_late(record) and known.block_reason != BlockReason.NOT_DELIVERED
-
-
-def _is_late(record: PortfolioRecord) -> bool:
-    return isinstance(record, BlockedPortfolio) and record.reason is BlockReason.NOT_DELIVERED
-
-
-def _find_too_many_blocked(
-    records: Sequence[PortfolioRecord], registered: Registered, limits: SendLimits
-) -> str | None:
-    released = [
-        record
-        for record in records
-        if (known := registered.get((record.cnpj, record.reference_date))) and known.is_released
-    ]
-    blocked = sum(isinstance(record, BlockedPortfolio) and not _is_late(record) for record in released)
-    if blocked <= limits.max_blocked_at_once * len(released):
-        return None
-    return f"{blocked} of the {len(released)} released portfolios would be blocked at once. Nothing was sent."
+    for portfolio in sorted(portfolios, key=lambda portfolio: portfolio.reference_date, reverse=True):
+        content = to_content(portfolio, assets)
+        if registered.get((portfolio.cnpj, portfolio.reference_date)) != content["contentHash"]:
+            yield _Change(portfolio.cnpj, portfolio.reference_date, content)
 
 
 def _send(api: PortfolioApi, change: _Change) -> str | None:
+    """Returns what went wrong."""
     try:
-        api.register(change.cnpj, change.reference_date, change.content)
+        if change.content:
+            api.register(change.cnpj, change.reference_date, change.content)
+        else:
+            api.remove(change.cnpj, change.reference_date)
     except (NoAnswerError, RefusedError) as error:
-        return f"The portfolio of {change.cnpj} of {change.reference_date} was not registered: {error}"
+        return f"The portfolio of {change.cnpj} of {change.reference_date} was not {change.action}: {error}"
     return None
-
-
-def _summarize(records: Sequence[PortfolioRecord]) -> str:
-    counts = Counter(record.reason if isinstance(record, BlockedPortfolio) else "Released" for record in records)
-    return ", ".join(f"{count} {name}" for name, count in counts.most_common())

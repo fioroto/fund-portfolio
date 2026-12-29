@@ -40,7 +40,6 @@ class CreditNamer:
             isin=isin,
             issuer=issuer,
             maturity_date=maturity_date,
-            is_identified=(issuer or code) is not None,
         )
 
     def name_deposit_or_credit(self, key: AssetKey, said: Declarations) -> NamedAsset:
@@ -61,7 +60,6 @@ class CreditNamer:
             ),
             issuer=issuer,
             maturity_date=maturity_date,
-            is_identified=issuer is not None,
         )
 
 

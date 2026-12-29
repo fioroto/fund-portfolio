@@ -5,8 +5,6 @@ namespace FundPortfolio.Api.Tests.Features.MigrateDatabase;
 
 public sealed class MigrateDatabaseTests(SqlServer server)
 {
-    private static readonly string[] PublicViews = ["vw_Coverage", "vw_CurrentPortfolio", "vw_HoldingHistory", "vw_LookThroughHolding"];
-
     [Fact]
     public async Task Creates_the_tables_and_can_run_again()
     {
@@ -19,7 +17,8 @@ public sealed class MigrateDatabaseTests(SqlServer server)
 
         Assert.True(first.ExitCode == 0, first.Output);
         Assert.True(second.ExitCode == 0, second.Output);
-        Assert.Equal(PublicViews, await database.QueryAsync<string>("select name from sys.views where schema_name(schema_id) = 'pub' order by name;"));
+        Assert.Equal(
+            ["Holding", "Portfolio"], await database.QueryAsync<string>("select name from sys.tables where schema_name(schema_id) = 'portfolio' order by name;"));
     }
 
     [Fact]
@@ -57,10 +56,10 @@ public sealed class MigrateDatabaseTests(SqlServer server)
         var (exitCode, output) = await MigrateCommand.RunAsync(database.ConnectionString);
 
         Assert.True(exitCode == 0, output);
-        foreach (var view in PublicViews)
-        {
-            Assert.Equal(view == "vw_Coverage" ? [1] : [0], await database.QueryAsync<int>($"select count(*) from pub.{view};"));
-        }
+        Assert.Equal(
+            ["BOVA11"],
+            await database.QueryAsync<string>(
+                "select fund.Ticker from portfolio.vw_FundList as fund left join portfolio.Portfolio as portfolio on portfolio.Cnpj = fund.Cnpj;"));
     }
 
     [Theory]
@@ -75,7 +74,7 @@ public sealed class MigrateDatabaseTests(SqlServer server)
 
         Assert.Equal(1, exitCode);
         Assert.Contains(name.Split("__")[1], output, StringComparison.Ordinal);
-        Assert.Empty(await database.QueryAsync<string>("select name from sys.schemas where name in ('portfolio', 'pub');"));
+        Assert.Empty(await database.QueryAsync<string>("select name from sys.schemas where name = 'portfolio';"));
     }
 
     [Fact]
@@ -89,26 +88,34 @@ public sealed class MigrateDatabaseTests(SqlServer server)
     }
 
     [Fact]
-    public async Task Who_feeds_the_screen_reads_the_views_and_nothing_else()
+    public async Task Who_shows_the_portfolios_reads_them()
     {
         var database = await TestDatabase.CreateWithTablesAsync(server);
         var reader = await database.CreateIdentityAsync("portfolio_reader");
 
-        foreach (var view in PublicViews)
+        foreach (var table in new[] { "portfolio.Portfolio", "portfolio.Holding", "portfolio.vw_FundList" })
         {
-            Assert.Equal([0], await TestDatabase.QueryAsync<int>($"select count(*) from pub.{view};", reader));
-        }
-
-        foreach (var table in new[] { "portfolio.Portfolio", "portfolio.Holding", "portfolio.ReplacedHolding", "portfolio.vw_FundList", "dbo.FundList" })
-        {
-            var exception = await Assert.ThrowsAsync<SqlException>(() => TestDatabase.QueryAsync<int>($"select count(*) from {table};", reader));
-            Assert.Contains("permission was denied", exception.Message, StringComparison.Ordinal);
+            Assert.Equal([0], await TestDatabase.QueryAsync<int>($"select count(*) from {table};", reader));
         }
     }
 
     [Theory]
+    [InlineData("delete from portfolio.Portfolio;")]
+    [InlineData("update portfolio.Holding set Weight = 0;")]
+    [InlineData("select count(*) from dbo.FundList;")]
+    public async Task Who_shows_the_portfolios_does_nothing_else(string sql)
+    {
+        var database = await TestDatabase.CreateWithTablesAsync(server);
+        var reader = await database.CreateIdentityAsync("portfolio_reader");
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() => TestDatabase.QueryAsync<int>(sql, reader));
+
+        Assert.Contains("permission was denied", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("alter table portfolio.Portfolio add Color varchar(10);")]
-    [InlineData("alter table portfolio.Holding set (system_versioning = off);")]
+    [InlineData("drop table portfolio.Holding;")]
     [InlineData("delete from dbo.FundList;")]
     public async Task The_identity_of_the_api_does_not_change_the_structure_nor_the_list_of_funds(string sql)
     {

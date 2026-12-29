@@ -14,12 +14,12 @@ public sealed class SavePortfolioTests(SqlServer server)
     {
         await using var api = await ApiSystem.StartAsync(server);
 
-        using var created = await api.PutAsync(Bodies.Released("Banco do Brasil", holdings: 3));
-        using var replaced = await api.PutAsync(Bodies.Released("Localiza", holdings: 2));
+        using var created = await api.PutAsync(Bodies.Portfolio("Banco do Brasil", holdings: 3));
+        using var replaced = await api.PutAsync(Bodies.Portfolio("Localiza", holdings: 2));
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, replaced.StatusCode);
-        Assert.Equal(["Localiza 1", "Localiza 2"], await ReadNamesAsync(api, "portfolio.Holding"));
+        Assert.Equal(["Localiza 1", "Localiza 2"], await ReadNamesAsync(api));
         Assert.Equal([1], await api.Database.QueryAsync<int>("select count(*) from portfolio.Portfolio;"));
     }
 
@@ -30,41 +30,26 @@ public sealed class SavePortfolioTests(SqlServer server)
 
         for (var time = 0; time < 3; time++)
         {
-            await api.SaveAsync(Bodies.Released(holdings: 2));
+            await api.SaveAsync(Bodies.Portfolio(holdings: 2));
         }
 
-        Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api, "portfolio.Holding"));
-    }
-
-    [Fact]
-    public async Task Keeps_what_was_there_before_each_correction()
-    {
-        await using var api = await ApiSystem.StartAsync(server);
-        await api.SaveAsync(Bodies.Released("Banco do Brasil", holdings: 1));
-        var before = Assert.Single(await api.Database.QueryAsync<string>("select convert(varchar(30), sysutcdatetime(), 126);"));
-
-        await api.SaveAsync(Bodies.Blocked("Rejected"));
-
-        Assert.Empty(await ReadNamesAsync(api, "portfolio.Holding"));
-        Assert.Equal(["Banco do Brasil 1"], await ReadNamesAsync(api, $"portfolio.Holding for system_time as of '{before}'"));
-        Assert.Equal([true], await api.Database.QueryAsync<bool>($"select IsReleased from portfolio.Portfolio for system_time as of '{before}';"));
-        Assert.Equal([false], await api.Database.QueryAsync<bool>("select IsReleased from portfolio.Portfolio;"));
+        Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api));
     }
 
     [Fact]
     public async Task A_portfolio_enters_whole_or_not_at_all()
     {
         await using var api = await ApiSystem.StartAsync(server);
-        await api.SaveAsync(Bodies.Released("Banco do Brasil", holdings: 2));
+        await api.SaveAsync(Bodies.Portfolio("Banco do Brasil", holdings: 2));
         // The last step fails, when the portfolio that was there has already left.
         await api.Database.ExecuteAsync("create trigger portfolio.Fail on portfolio.Holding after insert as throw 50000, 'No space left.', 1;");
-        var next = Bodies.Released("Localiza", holdings: 2);
+        var next = Bodies.Portfolio("Localiza", holdings: 2);
         next["fundName"] = "Another name";
 
         using var response = await api.PutAsync(next);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api, "portfolio.Holding"));
+        Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api));
         Assert.Equal(["ISHARES IBOVESPA CLASSE DE ÍNDICE"], await api.Database.QueryAsync<string>("select FundName from portfolio.Portfolio;"));
     }
 
@@ -72,28 +57,28 @@ public sealed class SavePortfolioTests(SqlServer server)
     public async Task A_number_that_the_column_does_not_hold_changes_nothing()
     {
         await using var api = await ApiSystem.StartAsync(server);
-        await api.SaveAsync(Bodies.Released("Banco do Brasil", holdings: 2));
-        var tooLarge = Bodies.Released("Localiza", holdings: 2);
+        await api.SaveAsync(Bodies.Portfolio("Banco do Brasil", holdings: 2));
+        var tooLarge = Bodies.Portfolio("Localiza", holdings: 2);
         tooLarge["holdings"]![1]!["marketValue"] = "123456789012345678901";
 
         using var response = await api.PutAsync(tooLarge);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api, "portfolio.Holding"));
+        Assert.Equal(["Banco do Brasil 1", "Banco do Brasil 2"], await ReadNamesAsync(api));
     }
 
     [Fact]
     public async Task Does_not_wait_for_the_portfolios_that_others_are_changing()
     {
         await using var api = await ApiSystem.StartAsync(server);
-        await api.SaveAsync(Bodies.Released(), month: Bodies.October);
+        await api.SaveAsync(Bodies.Portfolio(), month: Bodies.October);
         await using var other = new SqlConnection(api.Database.ConnectionString);
         await other.OpenAsync(TestContext.Current.CancellationToken);
         await using var change = await other.BeginTransactionAsync(TestContext.Current.CancellationToken);
         await other.ExecuteAsync("update portfolio.Portfolio set FundName = 'Another name';", transaction: change);
 
         // With this many assets, SQL Server prefers to read the table of portfolios from end to end.
-        using var response = await api.PutAsync(Bodies.Released(holdings: 2000), month: Bodies.November);
+        using var response = await api.PutAsync(Bodies.Portfolio(holdings: 2000), month: Bodies.November);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -105,13 +90,13 @@ public sealed class SavePortfolioTests(SqlServer server)
 
         var statuses = await Task.WhenAll(Enumerable.Range(1, 8).Select(async sender =>
         {
-            using var response = await api.PutAsync(Bodies.Released($"Sender {sender}, asset", holdings: 20));
+            using var response = await api.PutAsync(Bodies.Portfolio($"Sender {sender}, asset", holdings: 20));
             return response.StatusCode;
         }));
 
         Assert.Single(statuses, HttpStatusCode.Created);
-        Assert.All(statuses, status => Assert.Contains(status, new[] { HttpStatusCode.Created, HttpStatusCode.NoContent, HttpStatusCode.Conflict }));
-        var names = await ReadNamesAsync(api, "portfolio.Holding");
+        Assert.All(statuses, status => Assert.Contains(status, new[] { HttpStatusCode.Created, HttpStatusCode.NoContent }));
+        var names = await ReadNamesAsync(api);
         var sender = names[0].Split(',')[0];
         Assert.Equal([.. Enumerable.Range(1, 20).Select(order => $"{sender}, asset {order}")], names);
     }
@@ -119,15 +104,12 @@ public sealed class SavePortfolioTests(SqlServer server)
     [Theory]
     [InlineData("fundName", null)]
     [InlineData("fundName", "null")]
-    [InlineData("isReleased", null)]
-    [InlineData("isReleased", "\"yes\"")]
-    [InlineData("blockReason", "\"Lost\"")]
+    [InlineData("netAssetValue", null)]
     [InlineData("netAssetValue", "\"eight billion\"")]
-    [InlineData("presentation", "1")]
-    [InlineData("displayUntil", "\"30/11/2026\"")]
-    [InlineData("sourceFile", null)]
-    [InlineData("scriptVersion", "\"a version with more than twenty letters\"")]
+    [InlineData("hiddenPercentage", null)]
+    [InlineData("hiddenUntil", "\"28/02/2027\"")]
     [InlineData("contentHash", "\"0123\"")]
+    [InlineData("holdings", null)]
     [InlineData("holdings", "null")]
     [InlineData("holdings", "[null]")]
     [InlineData("color", "\"blue\"")]
@@ -148,32 +130,6 @@ public sealed class SavePortfolioTests(SqlServer server)
         AssertRefusedAsync(field, body => Change(body["holdings"]![1]!.AsObject(), field, json));
 
     [Theory]
-    [InlineData("blockReason", "\"Hidden\"")]
-    [InlineData("netAssetValue", null)]
-    [InlineData("hiddenPercentage", null)]
-    [InlineData("undetailedPercentage", null)]
-    [InlineData("presentation", null)]
-    [InlineData("displayUntil", null)]
-    public Task Refuses_a_released_portfolio_that_is_not_complete(string field, string? json) =>
-        AssertRefusedAsync("A released portfolio has every figure", body => Change(body, field, json));
-
-    [Fact]
-    public Task Refuses_a_blocked_portfolio_without_a_reason() =>
-        AssertRefusedAsync("A blocked portfolio has a reason and no assets.", body =>
-        {
-            body["isReleased"] = false;
-            body["holdings"] = new JsonArray();
-        });
-
-    [Fact]
-    public Task Refuses_a_blocked_portfolio_that_shows_assets() =>
-        AssertRefusedAsync("A blocked portfolio has a reason and no assets.", body =>
-        {
-            body["isReleased"] = false;
-            body["blockReason"] = "Hidden";
-        });
-
-    [Theory]
     [InlineData("10.406.511-0001-61", Bodies.November)]
     [InlineData("1040651100016", Bodies.November)]
     [InlineData(Bodies.Bova11, "2026-11")]
@@ -183,7 +139,7 @@ public sealed class SavePortfolioTests(SqlServer server)
     {
         await using var api = await ApiSystem.StartAsync(server);
 
-        using var response = await api.PutAsync(Bodies.Released(), cnpj, month);
+        using var response = await api.PutAsync(Bodies.Portfolio(), cnpj, month);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -206,7 +162,7 @@ public sealed class SavePortfolioTests(SqlServer server)
     private async Task AssertRefusedAsync(string reason, Action<JsonObject> spoil)
     {
         await using var api = await ApiSystem.StartAsync(server);
-        var body = Bodies.Released(holdings: 2);
+        var body = Bodies.Portfolio(holdings: 2);
         spoil(body);
 
         using var response = await api.PutAsync(body);
@@ -227,6 +183,6 @@ public sealed class SavePortfolioTests(SqlServer server)
         }
     }
 
-    private static Task<IReadOnlyList<string>> ReadNamesAsync(ApiSystem api, string table) =>
-        api.Database.QueryAsync<string>($"select AssetName from {table} order by SortOrder;");
+    private static Task<IReadOnlyList<string>> ReadNamesAsync(ApiSystem api) =>
+        api.Database.QueryAsync<string>("select AssetName from portfolio.Holding order by SortOrder;");
 }

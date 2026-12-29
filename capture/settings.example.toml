@@ -23,9 +23,9 @@ client_id = "fund-capture"
 # How many months are read at the same time. Each one uses a processor and about 650 MB of memory.
 #processes = 4
 
-# All the rules that decide whether a portfolio is released. From here on, 0.05 is 5 %.
+# All the rules that decide whether a portfolio is good enough to be registered. From here on, 0.05 is 5 %.
 [limits]
-# The weights of a portfolio may miss 100 % by this much. The difference goes to the screen as "undetailed".
+# A portfolio is rejected when its weights, with what is hidden, miss 100 % by more than this.
 #max_undetailed = 0.05
 
 # A portfolio with more than this in shares at prices that the other funds do not have is of another month: rejected.
@@ -34,7 +34,8 @@ client_id = "fund-capture"
 # A quantity whose price is further than this from that of the other funds is left out. The value stays.
 #max_price_difference = 0.005
 
-# A portfolio is not released when the investor would not see more than this of it, in the fund or in those inside it.
+# A portfolio is left out when the investor would not see more than this of it, in the fund or in those inside it. With
+# 0.99, only what is entirely hidden stays out. Either way, the API receives how much is hidden.
 #max_unavailable = 0.20
 
 # A fund that hides more than this is not opened inside another one: it stays as a quota.
@@ -43,21 +44,5 @@ client_id = "fund-capture"
 # How many funds inside funds are opened in a row. Only stops funds that invest in each other.
 #max_depth = 20
 
-# With at least this much in floating rate bonds and repos, an ETF with futures follows its index through them.
-#min_etf_guarantee = 0.15
-
-# The same for the other funds, which also buy these bonds for their return.
-#min_fund_guarantee = 0.80
-
-# With at least this much in one asset, the asset explains the fund.
-#min_single_asset = 0.90
-
-# With more than this in assets that the file does not identify, nothing explains the fund.
-#max_unidentified = 0.20
-
-# How many months a portfolio stays on the screen after its own, for an ETF and for the other funds.
-#max_etf_age_in_months = 5
-#max_fund_age_in_months = 8
-
-# Nothing is sent when more than this fraction of the released portfolios would be blocked in a single day.
-#max_blocked_at_once = 0.20
+# Nothing is sent when more than this fraction of the portfolios that the API has would be removed in a single day.
+#max_removed_at_once = 0.20

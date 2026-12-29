@@ -60,7 +60,7 @@ class ShareNamer:
             description = wording.join(text, kind)
             return NamedAsset(key, said.type, company.name, description, issuer=company.name, sector=company.sector)
         name = "Não identificado" if text is None else free_text.to_name(text)
-        return NamedAsset(key, said.type, name, wording.join(kind), is_identified=text is not None)
+        return NamedAsset(key, said.type, name, wording.join(kind))
 
 
 def name_quota(key: AssetKey, fund: Fund, code: str | None) -> NamedAsset:

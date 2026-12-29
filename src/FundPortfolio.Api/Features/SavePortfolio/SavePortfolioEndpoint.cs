@@ -40,28 +40,19 @@ internal static class SavePortfolioEndpoint
 
         update portfolio.Portfolio with (updlock, serializable)
         set FundName = @FundName,
-            IsReleased = @IsReleased,
-            BlockReason = @BlockReason,
-            BlockDetail = @BlockDetail,
             NetAssetValue = @NetAssetValue,
             HiddenPercentage = @HiddenPercentage,
-            UndetailedPercentage = @UndetailedPercentage,
             HiddenUntil = @HiddenUntil,
-            Presentation = @Presentation,
-            DisplayUntil = @DisplayUntil,
-            SourceFile = @SourceFile,
-            ScriptVersion = @ScriptVersion,
-            ContentHash = @ContentHash
+            ContentHash = @ContentHash,
+            UpdatedAt = sysutcdatetime()
         where Cnpj = @Cnpj and ReferenceDate = @ReferenceDate;
 
         if @@rowcount = 0
         begin
             insert into portfolio.Portfolio
-                (Cnpj, ReferenceDate, FundName, IsReleased, BlockReason, BlockDetail, NetAssetValue, HiddenPercentage,
-                UndetailedPercentage, HiddenUntil, Presentation, DisplayUntil, SourceFile, ScriptVersion, ContentHash)
+                (Cnpj, ReferenceDate, FundName, NetAssetValue, HiddenPercentage, HiddenUntil, ContentHash, UpdatedAt)
             values
-                (@Cnpj, @ReferenceDate, @FundName, @IsReleased, @BlockReason, @BlockDetail, @NetAssetValue, @HiddenPercentage,
-                @UndetailedPercentage, @HiddenUntil, @Presentation, @DisplayUntil, @SourceFile, @ScriptVersion, @ContentHash);
+                (@Cnpj, @ReferenceDate, @FundName, @NetAssetValue, @HiddenPercentage, @HiddenUntil, @ContentHash, sysutcdatetime());
             set @isNew = 1;
         end;
 
@@ -79,8 +70,7 @@ internal static class SavePortfolioEndpoint
     public static void MapSavePortfolio(this IEndpointRouteBuilder routes) =>
         routes.MapPut(PortfolioAddress.Route, HandleAsync)
             .WithSummary("Creates or replaces the portfolio of a fund in a month")
-            .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesValidationProblem();
 
     private static async Task<Results<Created, NoContent>> HandleAsync(
         [AsParameters] PortfolioAddress address, Portfolio portfolio, SqlConnectionFactory connections, CancellationToken cancellationToken)
@@ -108,17 +98,9 @@ internal static class SavePortfolioEndpoint
             Cnpj = Parameters.Cnpj(address.Cnpj),
             address.ReferenceDate,
             portfolio.FundName,
-            portfolio.IsReleased,
-            BlockReason = portfolio.BlockReason?.ToString(),
-            portfolio.BlockDetail,
             portfolio.NetAssetValue,
             portfolio.HiddenPercentage,
-            portfolio.UndetailedPercentage,
             portfolio.HiddenUntil,
-            Presentation = portfolio.Presentation?.ToString(),
-            portfolio.DisplayUntil,
-            portfolio.SourceFile,
-            portfolio.ScriptVersion,
             portfolio.ContentHash,
         };
         return connection.ExecuteScalarAsync<bool>(new CommandDefinition(ReplaceSql, parameters, cancellationToken: cancellationToken));

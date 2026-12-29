@@ -1,6 +1,6 @@
 <svg width="520" height="1165" viewBox="0 0 400 896" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="import-flow-title import-flow-desc">
     <title id="import-flow-title">Passo a passo da importação das carteiras</title>
-    <desc id="import-flow-desc">Todo dia às 9h, o script baixa da CVM o que mudou, separa os fundos da lista, deixa a carteira legível e a envia como liberada. No caminho há três conferências: do arquivo, da soma e da gestora. Se uma falha, a tela mantém a última carteira boa.</desc>
+    <desc id="import-flow-desc">Todo dia às 9h, o script baixa da CVM o que mudou, separa os fundos da lista, deixa a carteira legível e a envia para a API, que só grava. No caminho há três conferências: do arquivo, da soma e da gestora. Se uma falha, a carteira nova não é gravada e a tela segue com a última boa.</desc>
     <defs>
         <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#55575c"/></marker>
         <marker id="arrow-accent" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse"><polygon points="0 0, 10 4, 0 8" fill="#0a0a0a"/></marker>
@@ -67,11 +67,11 @@
             <text x="104" y="633">A gestora abriu</text>
             <text x="104" y="648">a carteira?</text>
             <text x="104" y="737">Envia a carteira</text>
-            <text x="104" y="752">como liberada</text>
+            <text x="104" y="752">para a API</text>
             <text x="104" y="841" font-weight="700">A tela mostra</text>
             <text x="104" y="856" font-weight="700">a carteira nova</text>
-            <text x="316" y="395">A tela mantém a</text>
-            <text x="316" y="410">última carteira boa</text>
+            <text x="316" y="390">A carteira nova</text>
+            <text x="316" y="405">não é gravada</text>
         </g>
         <!-- Detalhes -->
         <g font-size="10" fill="#55575c" text-anchor="middle">
@@ -79,11 +79,12 @@
             <text x="104" y="337">e os fundos dentro deles</text>
             <text x="104" y="541">BBAS3 vira Banco do Brasil;</text>
             <text x="104" y="554">cota de fundo vira ativos</text>
-            <text x="104" y="769">a API só grava</text>
-            <text x="104" y="873" fill="#0a0a0a">com a data dela</text>
-            <text x="316" y="428" fill="#0a0a0a">com a data dela e o motivo;</text>
-            <text x="316" y="441" fill="#0a0a0a">no dia seguinte, o script</text>
-            <text x="316" y="454" fill="#0a0a0a">procura uma versão nova</text>
+            <text x="104" y="769">que só grava</text>
+            <text x="104" y="873" fill="#0a0a0a">com a data e a parte oculta</text>
+            <text x="316" y="423" fill="#0a0a0a">a tela segue com a última</text>
+            <text x="316" y="436" fill="#0a0a0a">boa, com a data dela;</text>
+            <text x="316" y="449" fill="#0a0a0a">no dia seguinte, o script</text>
+            <text x="316" y="462" fill="#0a0a0a">procura uma versão nova</text>
         </g>
         <!-- Número de cada conferência, o mesmo da tabela que vem depois do desenho -->
         <g font-size="10" font-weight="700" fill="#ffffff" text-anchor="middle">

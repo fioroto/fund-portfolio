@@ -28,11 +28,11 @@ _MAX_PERCENTAGE = Decimal(10) ** 9
 class Limits:
     """Limits of the checks, as fractions: 0.05 is 5 %."""
 
-    #: A portfolio whose weights miss 100 % by more than this is not released.
+    #: A portfolio whose weights miss 100 % by more than this is rejected.
     max_undetailed: Decimal = Decimal("0.05")
 
     #: A portfolio with more than this of its net asset value in shares at prices that are not the ones of the month is
-    #: not released: the manager delivered the portfolio of another month.
+    #: rejected: the manager delivered the portfolio of another month.
     max_mispriced: Decimal = Decimal("0.5")
 
     #: A quantity is dropped when its price is further than this from the price of the other funds.
@@ -81,11 +81,7 @@ def check_portfolio(
         return max(-_MAX_PERCENTAGE, min(_MAX_PERCENTAGE, share))
 
     def build(
-        hidden: Decimal,
-        gross_hidden: Decimal,
-        undetailed: Decimal,
-        defect: str | None,
-        holdings: Iterable[Holding] = (),
+        hidden: Decimal, gross_hidden: Decimal, defect: str | None, holdings: Iterable[Holding] = ()
     ) -> Portfolio:
         return Portfolio(
             cnpj=fund.cnpj,
@@ -96,24 +92,20 @@ def check_portfolio(
             hidden_percentage=hidden,
             gross_hidden_percentage=gross_hidden,
             hidden_until=max((line.hidden_until for line in declared.hidden_lines if line.hidden_until), default=None),
-            undetailed_percentage=undetailed,
             rejection_reason=defect,
             holdings=in_screen_order(holdings),
         )
 
     if net_asset_value <= 0:
-        return build(_ZERO, _ZERO, _ZERO, "The net asset value is not positive.")
+        return build(_ZERO, _ZERO, "The net asset value is not positive.")
 
     rule = _choose_sum_rule(declared)
     hidden = percentage(_hidden_total(declared, rule))
     gross_hidden = percentage(sum((abs(line.market_value) for line in declared.hidden_lines), _ZERO))
     difference = _total(declared, rule) / net_asset_value - 1
     if defect := _find_defect(declared, prices, last_net_asset_value, difference, limits):
-        return build(hidden, gross_hidden, percentage(-difference * net_asset_value), defect)
-
-    holdings = _group(declared.positions, rule, prices, percentage)
-    undetailed = 100 - sum((holding.weight or _ZERO for holding in holdings), _ZERO) - hidden
-    return build(hidden, gross_hidden, undetailed, None, holdings)
+        return build(hidden, gross_hidden, defect)
+    return build(hidden, gross_hidden, None, _group(declared.positions, rule, prices, percentage))
 
 
 def _group(
@@ -150,7 +142,7 @@ def _find_defect(
     difference: Decimal,
     limits: Limits,
 ) -> str | None:
-    """Why the portfolio cannot be released, or None."""
+    """Why the portfolio is rejected, or None."""
     net_asset_value = declared.fund.net_asset_value
     if net_asset_value == last_net_asset_value:
         # Fees alone change it every day: in 22,718 pairs of months, only what the manager forgot to update repeats it.

@@ -58,7 +58,6 @@ def portfolio(
         hidden_percentage=decimal(hidden),
         gross_hidden_percentage=decimal(hidden if gross_hidden is None else gross_hidden),
         hidden_until=hidden_until,
-        undetailed_percentage=Decimal(0),
         rejection_reason=rejection_reason,
         holdings=holdings,
     )

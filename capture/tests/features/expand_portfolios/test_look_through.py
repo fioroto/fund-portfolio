@@ -6,9 +6,9 @@ import pytest
 from fund_capture.features.expand_portfolios.look_through import ExpansionLimits, expand
 from fund_capture.features.expand_portfolios.month_view import view_month
 from fund_capture.shared import asset_key
-from fund_capture.shared.asset_key import NET_CASH, REPO, AssetKey
+from fund_capture.shared.asset_key import NET_CASH, REPO
 from fund_capture.shared.cnpj import Cnpj
-from fund_capture.shared.model import ExpandedPortfolio, Holding, HoldingKind, Portfolio, Presentation
+from fund_capture.shared.model import ExpandedPortfolio, Holding, HoldingKind, Portfolio
 from tests.support.portfolios import NOVEMBER, derivative, holding, lines, portfolio, quota
 
 FUND = Cnpj("13143665000104")
@@ -27,14 +27,13 @@ class Month:
 
     def __init__(self) -> None:
         self.late_funds: set[Cnpj] = set()
-        self.unidentified_assets: set[AssetKey] = set()
         self._portfolios: dict[Cnpj, Portfolio] = {}
 
     def add(self, *portfolios: Portfolio) -> None:
         self._portfolios |= {portfolio.cnpj: portfolio for portfolio in portfolios}
 
     def expand(self, limits: ExpansionLimits | None = None) -> ExpandedPortfolio:
-        view = view_month(NOVEMBER, self._portfolios.values(), self.late_funds, self.unidentified_assets)
+        view = view_month(NOVEMBER, self._portfolios.values(), self.late_funds)
         return expand(FUND, view, limits or ExpansionLimits())
 
 
@@ -52,7 +51,7 @@ def test_the_weight_multiplies(month: Month) -> None:
     expanded = month.expand()
 
     assert lines(expanded.holdings) == [(VALE, 54, 540), (NET_CASH, 40, 400), (PETROBRAS, 6, 60)]
-    assert (expanded.hidden_percentage, expanded.undetailed_percentage, expanded.unavailable_percentage) == (0, 0, 0)
+    assert (expanded.hidden_percentage, expanded.unavailable_percentage) == (0, 0)
 
 
 def test_opens_until_the_last_level(month: Month) -> None:
@@ -102,7 +101,7 @@ def test_a_fund_without_a_good_portfolio_stays_as_a_quota(month: Month, rejectio
     expanded = month.expand()
 
     assert lines(expanded.holdings) == [(asset_key.fund(MASTER), 100, 1_000)]
-    assert expanded.unavailable_percentage == 0
+    assert (expanded.unavailable_percentage, expanded.late_percentage) == (0, 0)
 
 
 def test_a_late_fund_makes_the_portfolio_wait(month: Month) -> None:
@@ -112,7 +111,8 @@ def test_a_late_fund_makes_the_portfolio_wait(month: Month) -> None:
     expanded = month.expand()
 
     assert lines(expanded.holdings) == [(asset_key.fund(MASTER), 70, 700), (VALE, 30, 300)]
-    assert (expanded.unavailable_percentage, expanded.hidden_until) == (70, None)
+    assert (expanded.unavailable_percentage, expanded.late_percentage) == (70, 70)
+    assert (expanded.unavailable_until, expanded.hidden_until) == (None, None)
 
 
 def test_what_the_fund_inside_hides_is_hidden_here_too(month: Month) -> None:
@@ -131,11 +131,11 @@ def test_what_the_fund_inside_hides_is_hidden_here_too(month: Month) -> None:
     expanded = month.expand()
 
     assert lines(expanded.holdings) == [(VALE, 50, 500), (PETROBRAS, 45, 450)]
-    assert (expanded.hidden_percentage, expanded.unavailable_percentage, expanded.hidden_until) == (5, 7, FEBRUARY)
-    assert expanded.undetailed_percentage == 0
+    assert (expanded.hidden_percentage, expanded.hidden_until) == (5, FEBRUARY)
+    assert (expanded.unavailable_percentage, expanded.unavailable_until, expanded.late_percentage) == (7, FEBRUARY, 0)
 
 
-def test_a_fund_that_hides_too_much_stays_as_a_quota_but_its_hidden_part_counts(month: Month) -> None:
+def test_a_fund_that_hides_too_much_stays_as_a_quota_and_nothing_is_missing_from_the_sum(month: Month) -> None:
     month.add(
         portfolio(FUND, quota(MASTER, 1_000)),
         portfolio(MASTER, holding(PETROBRAS, 1_580), net_asset_value=2_000, hidden=21, hidden_until=FEBRUARY),
@@ -144,7 +144,23 @@ def test_a_fund_that_hides_too_much_stays_as_a_quota_but_its_hidden_part_counts(
     expanded = month.expand()
 
     assert lines(expanded.holdings) == [(asset_key.fund(MASTER), 100, 1_000)]
-    assert (expanded.hidden_percentage, expanded.unavailable_percentage, expanded.hidden_until) == (0, 21, FEBRUARY)
+    assert (expanded.hidden_percentage, expanded.hidden_until) == (0, None)
+    assert (expanded.unavailable_percentage, expanded.unavailable_until) == (21, FEBRUARY)
+
+
+def test_the_date_is_the_one_of_the_last_part_to_open(month: Month) -> None:
+    january, march = date(2027, 1, 29), date(2027, 3, 31)
+    month.add(
+        portfolio(FUND, quota(MASTER, 450), quota(CASH_FUND, 450), hidden=10, hidden_until=january),
+        portfolio(MASTER, holding(PETROBRAS, 900), hidden=10, hidden_until=FEBRUARY),
+        portfolio(CASH_FUND, holding(REPO, 500), hidden=50, hidden_until=march),
+    )
+
+    expanded = month.expand()
+
+    # The cash fund hides too much to be opened: what it hides is not missing here.
+    assert (expanded.hidden_percentage, expanded.hidden_until) == (Decimal("14.5"), FEBRUARY)
+    assert (expanded.unavailable_percentage, expanded.unavailable_until) == (37, march)
 
 
 def test_liabilities_subtract_and_derivatives_stay_out_of_the_sum(month: Month) -> None:
@@ -162,7 +178,6 @@ def test_liabilities_subtract_and_derivatives_stay_out_of_the_sum(month: Month) 
         Holding(short_vale, HoldingKind.LIABILITY, None, Decimal(-100), Decimal(-10)),
         Holding(GOLD_FUTURE, HoldingKind.DERIVATIVE, None, Decimal(2_000), None),
     )
-    assert expanded.undetailed_percentage == 0
 
 
 def test_what_is_to_be_received_and_paid_is_one_line_of_cash(month: Month) -> None:
@@ -179,10 +194,7 @@ def test_what_is_to_be_received_and_paid_is_one_line_of_cash(month: Month) -> No
         )
     )
 
-    expanded = month.expand()
-
-    assert lines(expanded.holdings) == [(VALE, Decimal("99.28"), 9_928), (NET_CASH, Decimal("0.72"), 72)]
-    assert expanded.undetailed_percentage == 0
+    assert lines(month.expand().holdings) == [(VALE, Decimal("99.28"), 9_928), (NET_CASH, Decimal("0.72"), 72)]
 
 
 def test_cash_that_is_missing_is_a_liability(month: Month) -> None:
@@ -219,12 +231,6 @@ def test_the_futures_of_the_funds_inside_have_no_quantity(month: Month) -> None:
     assert month.expand().holdings[-1] == Holding(GOLD_FUTURE, HoldingKind.DERIVATIVE, None, Decimal(0), None)
 
 
-def test_says_what_explains_the_fund(month: Month) -> None:
-    month.add(portfolio(FUND, holding(REPO, 1_000), derivative(GOLD_FUTURE, 990, quantity=3)))
-
-    assert month.expand().presentation is Presentation.FUTURES
-
-
 def test_funds_that_invest_in_each_other_end_with_what_they_hold(month: Month) -> None:
     # Half of the 10 % that goes to the other fund comes back, and so on: 90 / 0.95 = 94.7368 % in the end.
     month.add(
@@ -246,12 +252,3 @@ def test_stops_at_the_last_level_allowed(month: Month) -> None:
     )
 
     assert lines(month.expand(ExpansionLimits(max_depth=1)).holdings) == [(asset_key.fund(CASH_FUND), 100, 1_000)]
-
-
-def test_an_unidentified_asset_counts_wherever_it_is(month: Month) -> None:
-    month.add(portfolio(FUND, quota(MASTER, 500), holding(VALE, 500)), portfolio(MASTER, holding(PETROBRAS, 1_000)))
-    assert month.expand().presentation is Presentation.HOLDINGS
-
-    month.unidentified_assets.add(PETROBRAS)
-
-    assert month.expand().presentation is Presentation.UNIDENTIFIED

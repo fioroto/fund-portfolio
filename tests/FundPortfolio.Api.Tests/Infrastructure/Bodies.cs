@@ -11,43 +11,18 @@ internal static class Bodies
     public const string October = "2026-10-31";
     public const string November = "2026-11-30";
 
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
-
-    public static string DaysFromNow(int days) => Today.AddDays(days).ToString("O", null);
-
-    public static JsonObject Released(string assetName = "Banco do Brasil", int holdings = 3)
+    public static JsonObject Portfolio(string assetName = "Banco do Brasil", int holdings = 3)
     {
         var body = Parse("""
             {
               "fundName": "ISHARES IBOVESPA CLASSE DE ÍNDICE",
-              "isReleased": true,
               "netAssetValue": "8283122873.2",
-              "hiddenPercentage": "0",
-              "undetailedPercentage": "0.012346",
-              "presentation": "Holdings",
-              "sourceFile": "cda_fi_202611.zip",
-              "scriptVersion": "1.0.0",
+              "hiddenPercentage": "12.345678",
+              "hiddenUntil": "2027-02-28",
               "contentHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
             }
             """);
-        body["displayUntil"] = DaysFromNow(30);
         body["holdings"] = new JsonArray([.. Enumerable.Range(1, holdings).Select(order => Holding(assetName, order))]);
-        return body;
-    }
-
-    public static JsonObject Blocked(string reason = "Hidden", string? hiddenUntil = null)
-    {
-        var body = Parse("""
-            {
-              "fundName": "ISHARES IBOVESPA CLASSE DE ÍNDICE",
-              "isReleased": false,
-              "sourceFile": "cda_fi_202611.zip",
-              "scriptVersion": "1.0.0",
-              "contentHash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-            }
-            """);
-        body["blockReason"] = reason;
-        body["hiddenUntil"] = hiddenUntil;
         return body;
     }
 

@@ -5,12 +5,11 @@ money on its way in or out becomes a single line of cash.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 from fund_capture.features.expand_portfolios.month_view import Fund, MonthView, Position
-from fund_capture.features.expand_portfolios.presentation_selector import PresentationLimits, select_presentation
 from fund_capture.shared import asset_key
 from fund_capture.shared.asset_key import AssetKey
 from fund_capture.shared.cnpj import Cnpj
@@ -29,7 +28,6 @@ class ExpansionLimits:
     #: How many funds inside funds are opened in a row. Far above what exists, it only stops funds that invest in each
     #: other.
     max_depth: int = 20
-    presentation: PresentationLimits = field(default_factory=PresentationLimits)
 
 
 def expand(cnpj: Cnpj, month: MonthView, limits: ExpansionLimits) -> ExpandedPortfolio:
@@ -55,8 +53,10 @@ class _Expansion:
         self._limits = limits
         self._lines: dict[tuple[AssetKey, bool], _Line] = {}
         self._hidden = _ZERO
-        self._unavailable = _ZERO
         self._hidden_until: date | None = None
+        self._unavailable = _ZERO
+        self._unavailable_until: date | None = None
+        self._late = _ZERO
 
     def open_all_levels(self) -> None:
         """The portfolio, then the funds inside it, then the funds inside those.
@@ -71,6 +71,7 @@ class _Expansion:
             for cnpj, stake in stakes.items():
                 fund = self._month.funds[cnpj]
                 self._hidden += stake * fund.net_asset_value * fund.hidden_percentage / 100
+                self._hidden_until = _latest(self._hidden_until, fund.hidden_until)
                 self._add_unavailable(
                     stake * fund.net_asset_value * fund.gross_hidden_percentage / 100, fund.hidden_until
                 )
@@ -95,12 +96,10 @@ class _Expansion:
             cnpj=self._fund.cnpj,
             reference_date=self._month.reference_date,
             hidden_percentage=hidden,
-            hidden_until=self._hidden_until,
-            undetailed_percentage=100 - sum((holding.weight or _ZERO for holding in holdings), _ZERO) - hidden,
+            hidden_until=self._hidden_until if hidden else None,
             unavailable_percentage=self._percentage(self._unavailable),
-            presentation=select_presentation(
-                self._fund, holdings, self._month.unidentified_assets, self._limits.presentation
-            ),
+            unavailable_until=self._unavailable_until,
+            late_percentage=self._percentage(self._late),
             holdings=holdings,
         )
 
@@ -128,6 +127,7 @@ class _Expansion:
                 self._add_unavailable(value * held_fund.gross_hidden_percentage / 100, held_fund.hidden_until)
         elif position.held_fund in self._month.late_funds:
             self._add_unavailable(value, None)
+            self._late += value
 
     def _add(self, key: AssetKey, is_derivative: bool, value: Decimal, quantity: Decimal | None) -> None:
         """The quantity is only known when every part of it is."""
@@ -140,8 +140,7 @@ class _Expansion:
 
     def _add_unavailable(self, value: Decimal, hidden_until: date | None) -> None:
         self._unavailable += value
-        if hidden_until and (self._hidden_until is None or hidden_until > self._hidden_until):
-            self._hidden_until = hidden_until
+        self._unavailable_until = _latest(self._unavailable_until, hidden_until)
 
     def _to_holding(self, key: AssetKey, is_derivative: bool, value: Decimal, quantity: Decimal | None) -> Holding:
         kind = HoldingKind.LIABILITY if value < 0 else HoldingKind.ASSET
@@ -155,3 +154,7 @@ class _Expansion:
 
     def _percentage(self, value: Decimal) -> Decimal:
         return round(value / self._fund.net_asset_value * 100, _WEIGHT_DIGITS)
+
+
+def _latest(one: date | None, other: date | None) -> date | None:
+    return max(filter(None, (one, other)), default=None)

@@ -6,9 +6,8 @@ from pathlib import Path
 import pytest
 
 from fund_capture.features.expand_portfolios.look_through import ExpansionLimits
-from fund_capture.features.expand_portfolios.presentation_selector import PresentationLimits
 from fund_capture.features.import_portfolios.portfolio_checker import Limits
-from fund_capture.features.release_portfolios.handler import ReleaseLimits
+from fund_capture.features.select_portfolios.handler import SelectionLimits
 from fund_capture.features.send_portfolios.handler import SendLimits
 from fund_capture.settings import Settings, SettingsError, load_settings
 from fund_capture.shared.access_token import Credentials
@@ -50,10 +49,9 @@ def test_what_the_example_shows_after_a_hash_is_what_the_program_uses(path: Path
     limits = {
         *(field.name for field in fields(Limits)),
         *(field.name for field in fields(ExpansionLimits)),
-        *(field.name for field in fields(PresentationLimits)),
-        *(field.name for field in fields(ReleaseLimits)),
+        *(field.name for field in fields(SelectionLimits)),
         *(field.name for field in fields(SendLimits)),
-    } - {"presentation"}
+    }
     assert count == len(["scope", "cvm.base_address", "folder", "processes"]) + len(limits)
     assert replace(settings, folder=EXAMPLE.parent / "data") == load_settings(EXAMPLE, SECRET)
 
@@ -69,17 +67,15 @@ def test_the_file_changes_any_limit(path: Path) -> None:
         max_undetailed = 0.01
         max_unavailable = 0
         max_depth = 3
-        min_single_asset = 0.95
-        max_blocked_at_once = 1
+        max_removed_at_once = 1
         """,
     )
 
     assert (settings.folder, settings.processes) == (path.parent / "elsewhere", 2)
     assert settings.import_limits.max_undetailed == Decimal("0.01")
-    assert settings.release_limits.max_unavailable == 0
+    assert settings.selection_limits.max_unavailable == 0
     assert settings.expansion_limits.max_depth == 3
-    assert settings.expansion_limits.presentation.min_single_asset == Decimal("0.95")
-    assert settings.send_limits.max_blocked_at_once == 1
+    assert settings.send_limits.max_removed_at_once == 1
 
 
 @pytest.mark.parametrize(

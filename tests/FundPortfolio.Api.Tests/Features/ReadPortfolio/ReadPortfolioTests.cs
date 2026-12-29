@@ -12,22 +12,10 @@ public sealed class ReadPortfolioTests(SqlServer server)
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
     [Fact]
-    public async Task Gives_back_a_released_portfolio_as_it_came()
+    public async Task Gives_back_a_portfolio_as_it_came()
     {
         await using var api = await ApiSystem.StartAsync(server);
-        var sent = Bodies.Released(holdings: 12);
-        sent["hiddenUntil"] = "2027-02-28";
-        await api.SaveAsync(sent);
-
-        await AssertGivesBackAsync(api, sent);
-    }
-
-    [Fact]
-    public async Task Gives_back_a_blocked_portfolio_as_it_came()
-    {
-        await using var api = await ApiSystem.StartAsync(server);
-        var sent = Bodies.Blocked("Rejected");
-        sent["blockDetail"] = "Weights add up to 78.32";
+        var sent = Bodies.Portfolio(holdings: 12);
         await api.SaveAsync(sent);
 
         await AssertGivesBackAsync(api, sent);
@@ -37,7 +25,8 @@ public sealed class ReadPortfolioTests(SqlServer server)
     public async Task Leaves_empty_what_did_not_come()
     {
         await using var api = await ApiSystem.StartAsync(server);
-        var sent = Bodies.Released(holdings: 0);
+        var sent = Bodies.Portfolio(holdings: 0);
+        sent.Remove("hiddenUntil");
         sent["holdings"] = JsonNode.Parse("""[{ "holdingKind": "Derivative", "assetType": "Other", "assetName": "Não identificado", "marketValue": 0 }]""");
         await api.SaveAsync(sent);
 
@@ -52,7 +41,7 @@ public sealed class ReadPortfolioTests(SqlServer server)
     public async Task Says_when_there_is_nothing_and_when_the_address_is_wrong(string cnpj, string month, HttpStatusCode expected)
     {
         await using var api = await ApiSystem.StartAsync(server);
-        await api.SaveAsync(Bodies.Released());
+        await api.SaveAsync(Bodies.Portfolio());
 
         using var response = await api.GetAsync($"/funds/{cnpj}/portfolios/{month}");
 

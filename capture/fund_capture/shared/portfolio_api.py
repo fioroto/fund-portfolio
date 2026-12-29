@@ -3,19 +3,14 @@
 import json
 from collections.abc import Callable, Mapping
 from datetime import date
-from typing import Any, NamedTuple
+from typing import Any
 
 from fund_capture.shared.cnpj import Cnpj, parse_cnpj
 from fund_capture.shared.http_client import HttpClient, RefusedError, Response
 from fund_capture.shared.model import ListedFund
 
-
-class RegisteredPortfolio(NamedTuple):
-    """What the API has about a fund in a month."""
-
-    is_released: bool
-    block_reason: str | None
-    content_hash: str
+#: The hash of the content of each portfolio that the API has, by fund and month.
+Registered = Mapping[tuple[Cnpj, date], str]
 
 
 class PortfolioApi:
@@ -37,21 +32,26 @@ class PortfolioApi:
                 )
         return list(funds.values())
 
-    def read_registered(self) -> dict[tuple[Cnpj, date], RegisteredPortfolio]:
+    def read_registered(self) -> Registered:
         return {
-            (Cnpj(item["cnpj"]), date.fromisoformat(item["referenceDate"])): RegisteredPortfolio(
-                item["isReleased"], item.get("blockReason"), item["contentHash"]
-            )
+            (Cnpj(item["cnpj"]), date.fromisoformat(item["referenceDate"])): item["contentHash"]
             for item in self._read("/portfolios")
         }
 
     def register(self, cnpj: Cnpj, reference_date: date, content: Mapping[str, Any]) -> None:
         """Creates the portfolio of a fund in a month, or replaces it. Sending it again changes nothing."""
-        path = f"/funds/{cnpj}/portfolios/{reference_date}"
+        path = _path(cnpj, reference_date)
         response = self._send("PUT", path, json.dumps(content).encode())
         # Nothing else will do: the page of a firewall that blocked the request also comes with the status 200.
         if response.status not in (201, 204):
             raise _refuse("PUT", path, response)
+
+    def remove(self, cnpj: Cnpj, reference_date: date) -> None:
+        """Removing it again changes nothing."""
+        path = _path(cnpj, reference_date)
+        response = self._send("DELETE", path)
+        if response.status not in (204, 404):
+            raise _refuse("DELETE", path, response)
 
     def _read(self, path: str) -> list[dict[str, Any]]:
         response = self._send("GET", path)
@@ -63,6 +63,10 @@ class PortfolioApi:
     def _send(self, method: str, path: str, body: bytes | None = None) -> Response:
         headers = {"Authorization": f"Bearer {self._get_token()}", "Content-Type": "application/json"}
         return self._http.send(method, self._base_address + path, headers, body)
+
+
+def _path(cnpj: Cnpj, reference_date: date) -> str:
+    return f"/funds/{cnpj}/portfolios/{reference_date}"
 
 
 def _refuse(method: str, path: str, response: Response) -> RefusedError:

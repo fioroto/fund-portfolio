@@ -22,7 +22,10 @@ class FakeApi:
         #: What was registered or replaced, in order.
         self.received: list[tuple[str, str]] = []
 
-        #: Funds whose portfolios it does not take.
+        #: What was removed, in order.
+        self.removed: list[tuple[str, str]] = []
+
+        #: Funds whose portfolios it does not let anyone change.
         self.refused_funds: set[str] = set()
         self.is_down = False
         self.token_count = 0
@@ -43,8 +46,6 @@ class FakeApi:
                         {
                             "cnpj": cnpj,
                             "referenceDate": month,
-                            "isReleased": content["isReleased"],
-                            "blockReason": content.get("blockReason"),
                             "contentHash": content["contentHash"],
                             "updatedAt": "2026-12-25T12:00:00+00:00",
                         }
@@ -53,6 +54,8 @@ class FakeApi:
                 )
             case "PUT", ["funds", cnpj, "portfolios", month]:
                 return self._register(cnpj, month, json.loads(request.body))
+            case "DELETE", ["funds", cnpj, "portfolios", month]:
+                return self._remove(cnpj, month)
         return Answer(404)
 
     def _give_token(self, request: Request) -> Answer:
@@ -75,6 +78,15 @@ class FakeApi:
         self.portfolios[cnpj, month] = content
         self.received.append((cnpj, month))
         return Answer(status)
+
+    def _remove(self, cnpj: str, month: str) -> Answer:
+        if cnpj in self.refused_funds:
+            return Answer(403)
+        if (cnpj, month) not in self.portfolios:
+            return Answer(404)
+        del self.portfolios[cnpj, month]
+        self.removed.append((cnpj, month))
+        return Answer(204)
 
 
 def _to_json(content: object) -> Answer:

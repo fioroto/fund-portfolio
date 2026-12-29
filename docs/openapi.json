@@ -53,7 +53,7 @@
         "tags": [
           "Portfolios"
         ],
-        "summary": "What is registered, without the figures",
+        "summary": "Which portfolios are registered",
         "responses": {
           "401": {
             "description": "Unauthorized",
@@ -238,16 +238,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
           }
         }
       },
@@ -314,16 +304,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
           }
         }
       }
@@ -353,13 +333,6 @@
           "Other"
         ],
         "description": "What an asset is."
-      },
-      "BlockReason": {
-        "enum": [
-          "Hidden",
-          "Rejected",
-          "NotDelivered"
-        ]
       },
       "Holding": {
         "required": [
@@ -556,10 +529,10 @@
       "Portfolio": {
         "required": [
           "fundName",
-          "isReleased",
-          "sourceFile",
-          "scriptVersion",
-          "contentHash"
+          "netAssetValue",
+          "hiddenPercentage",
+          "contentHash",
+          "holdings"
         ],
         "type": "object",
         "properties": {
@@ -567,31 +540,9 @@
             "maxLength": 250,
             "type": "string"
           },
-          "isReleased": {
-            "type": "boolean",
-            "description": "Whether the screen may show it."
-          },
-          "blockReason": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BlockReason"
-              }
-            ]
-          },
-          "blockDetail": {
-            "maxLength": 250,
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "netAssetValue": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
-              "null",
               "number",
               "string"
             ],
@@ -601,21 +552,10 @@
           "hiddenPercentage": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
-              "null",
               "number",
               "string"
             ],
-            "description": "What the manager hides, from 0 to 100.",
-            "format": "double"
-          },
-          "undetailedPercentage": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "description": "What is missing for the sum to reach 100.",
+            "description": "What the manager hides, from 0 to 100. It is not among the assets.",
             "format": "double"
           },
           "hiddenUntil": {
@@ -623,35 +563,8 @@
               "null",
               "string"
             ],
-            "description": "When what is hidden becomes visible.",
+            "description": "When it becomes visible.",
             "format": "date"
-          },
-          "presentation": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Presentation"
-              }
-            ]
-          },
-          "displayUntil": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "The last day on the screen.",
-            "format": "date"
-          },
-          "sourceFile": {
-            "maxLength": 100,
-            "type": "string",
-            "description": "The file that it came from."
-          },
-          "scriptVersion": {
-            "maxLength": 20,
-            "type": "string"
           },
           "contentHash": {
             "pattern": "^[0-9a-f]{64}$",
@@ -667,15 +580,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "The portfolio of a fund in a month when it is released, or why it is not. Who registers it decides which. This type and\nthe ones inside it are public because .NET only validates requests of public types."
-      },
-      "Presentation": {
-        "enum": [
-          "Holdings",
-          "SingleAsset",
-          "Futures",
-          "Unidentified"
-        ]
+        "description": "The portfolio of a fund at the end of a month. This type and the ones inside it are public because .NET only validates\nrequests of public types."
       },
       "ProblemDetails": {
         "type": "object",
@@ -720,7 +625,6 @@
         "required": [
           "cnpj",
           "referenceDate",
-          "isReleased",
           "contentHash",
           "updatedAt"
         ],
@@ -732,19 +636,6 @@
           "referenceDate": {
             "type": "string",
             "format": "date"
-          },
-          "isReleased": {
-            "type": "boolean"
-          },
-          "blockReason": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BlockReason"
-              }
-            ]
           },
           "contentHash": {
             "type": "string"

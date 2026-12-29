@@ -102,7 +102,7 @@ class AssetNameBuilder:
             return self._shares.name(key, said)
         name = said.latest(lambda declared: declared.declared_name)
         shown = without_legal_part(name) if name else "Fundo não identificado"
-        return NamedAsset(key, AssetType.FUND, shown, "Cota de fundo", is_identified=name is not None)
+        return NamedAsset(key, AssetType.FUND, shown, "Cota de fundo")
 
     def _name_other(self, key: AssetKey, said: Declarations) -> NamedAsset:
         """What managers file under "others".
@@ -125,5 +125,4 @@ class AssetNameBuilder:
             name,
             "Outros ativos" if issuer is None or issuer in name else issuer,
             issuer=issuer,
-            is_identified=(text or issuer) is not None,
         )

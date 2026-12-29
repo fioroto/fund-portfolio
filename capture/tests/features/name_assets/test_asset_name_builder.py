@@ -143,8 +143,8 @@ def test_a_quota_without_cnpj_has_the_name_in_the_line() -> None:
     nameless = name(say(asset_key.create("FUND"), AssetType.FUND))
     share = name(say(asset_key.create("FUND", "PETR4"), AssetType.FUND, "PETR4"))
 
-    assert (text(named), named.is_identified) == ("Solar / Cota de fundo / ", True)
-    assert (text(nameless), nameless.is_identified) == ("Fundo não identificado / Cota de fundo / ", False)
+    assert text(named) == "Solar / Cota de fundo / "
+    assert text(nameless) == "Fundo não identificado / Cota de fundo / "
     assert share.asset_name == "Petrobras"
 
 
@@ -392,16 +392,13 @@ def test_what_is_filed_as_other_keeps_its_text_and_shows_the_issuer(
         (AssetType.OTHER, "Não identificado"),
     ],
 )
-def test_an_asset_is_not_identified_when_the_file_says_neither_its_name_nor_its_issuer(
+def test_says_so_when_the_file_has_neither_the_name_of_the_asset_nor_its_issuer(
     asset_type: AssetType, expected: str
 ) -> None:
     # Seven ETFs have all of their money in a line that says 82, and another has 66 debentures without code or issuer.
     unknown = say(asset_key.create("UNKNOWN", "82"), asset_type)
 
-    asset = name(unknown)
-
-    assert (asset.asset_name, asset.is_identified) == (expected, False)
-    assert name(unknown._replace(declared_name="PETROBRAS", issuer_cnpj=PETROBRAS)).is_identified
+    assert name(unknown).asset_name == expected
 
 
 def test_cash_and_repos_have_a_single_line_in_every_fund() -> None:
